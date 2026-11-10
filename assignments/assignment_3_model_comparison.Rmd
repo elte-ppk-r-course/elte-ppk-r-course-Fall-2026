@@ -78,6 +78,14 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 ggplot(df, aes(x = sex)) + 
   geom_bar()
 
+#checking numerical data
+df %>%
+  select(pain, age, STAI_trait, pain_cat, cortisol_serum, cortisol_saliva, mindfulness, weight, IQ, household_income) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) + 
+  geom_histogram(bins = 20) + 
+  facet_wrap(~ variable, scales = "free")
+
 #numerical summaries - measures of center 
 ## Mean 
 df %>%
@@ -85,6 +93,18 @@ df %>%
 ## Median 
 df %>%
   summarise(across(where(is.numeric), ~ median(.x, na.rm = TRUE)))
+
+#numerical summaries - measures of variability 
+## Standard deviation 
+df %>%
+  summarise(across(where(is.numeric), ~ sd(.x, na.rm = TRUE)))
+
+## Variance 
+df %>%
+  summarise(across(where(is.numeric), ~ var(.x, na.rm = TRUE)))
+
+#checking value ranges (min, max) for coding errors
+summary(df)
 
 ```
 
