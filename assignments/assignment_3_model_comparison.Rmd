@@ -128,8 +128,11 @@ ggplot(new_df, aes(x = sex)) +
 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
-```{r}
+```{r complex-model}
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum + cortisol_saliva, data = new_df)
 
+summary(complex_model)
 ```
 
 #### Checking for influential outliers
