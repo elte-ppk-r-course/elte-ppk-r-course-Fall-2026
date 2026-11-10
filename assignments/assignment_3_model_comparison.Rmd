@@ -73,7 +73,18 @@ view(df)
 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
-```{r}
+```{r EDA}
+#checking categorical data 
+ggplot(df, aes(x = sex)) + 
+  geom_bar()
+
+#numerical summaries - measures of center 
+## Mean 
+df %>%
+  summarise(across(where(is.numeric), ~ mean(.x, na.rm = TRUE)))
+## Median 
+df %>%
+  summarise(across(where(is.numeric), ~ median(.x, na.rm = TRUE)))
 
 ```
 
