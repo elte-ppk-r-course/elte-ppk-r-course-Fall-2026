@@ -115,7 +115,8 @@ If you find values in the dataset during the EDA, that are not correct based on 
 ```{r}
 new_df <- df %>%
   mutate(sex = dplyr::recode(sex, "woman" = "female")) %>%
-   filter(pain <= 10, mindfulness <= 6) 
+# excluding impossible values: pain > 10 and mindfulness > 6
+  filter(pain <= 10, mindfulness <= 6) 
 
 # visualizing new_df
 ggplot(new_df, aes(x = sex)) + 
