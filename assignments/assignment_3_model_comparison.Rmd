@@ -150,7 +150,7 @@ sort(cooks, decreasing = TRUE)[1:5]
 Check the normality assumption.
 
 ```{r}
-
+plot(complex_model, which = 2)
 ```
 
 Check the linearity assumption.
