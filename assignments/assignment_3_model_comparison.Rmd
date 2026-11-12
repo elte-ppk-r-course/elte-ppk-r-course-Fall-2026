@@ -151,6 +151,7 @@ Check the normality assumption.
 
 ```{r}
 plot(complex_model, which = 2)
+shapiro.test(residuals(complex_model))
 ```
 
 Check the linearity assumption.
