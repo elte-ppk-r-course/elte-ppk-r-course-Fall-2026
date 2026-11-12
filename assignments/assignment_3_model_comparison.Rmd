@@ -139,8 +139,10 @@ summary(complex_model)
 
 Check for outlier values in the model.
 
-```{r}
-
+```{r complex-model-outliers}
+plot(complex_model, which = 4)
+cooks <- cooks.distance(complex_model)
+sort(cooks, decreasing = TRUE)[1:5]
 ```
 
 #### Checking assumptions
