@@ -164,8 +164,11 @@ he Residuals vs. Fitted plot showed no clear curvature: the smoothing line staye
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
-
+library(car)
+plot(complex_model, which = 3)             
+ncvTest(complex_model)      
 ```
+The Scale-Location plot showed a roughly horizontal trend line without a funnel shape, and the non-constant variance test was not significant (χ²(1) = 0.98, p = .322). The homoscedasticity assumption was therefore met.
 
 Check the multicollinearity assumption.
 
