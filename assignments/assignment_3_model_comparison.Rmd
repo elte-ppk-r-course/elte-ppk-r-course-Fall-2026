@@ -159,6 +159,7 @@ Check the linearity assumption.
 ```{r}
 plot(complex_model, 1)
 ```
+he Residuals vs. Fitted plot showed no clear curvature: the smoothing line stayed close to the horizontal zero line (apart from a slight bend at the extreme ends, where there are very few observations). The linearity assumption was therefore met.
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
