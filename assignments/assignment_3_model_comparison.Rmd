@@ -153,7 +153,7 @@ Check the normality assumption.
 plot(complex_model, which = 2)
 shapiro.test(residuals(complex_model))
 ```
-
+The Q-Q plot showed the standardized residuals following the diagonal line closely, with only minor deviations at the tails, and the Shapiro-Wilk test was not significant (W = 0.994, p = .788). The normality assumption was therefore met.
 Check the linearity assumption.
 
 ```{r}
