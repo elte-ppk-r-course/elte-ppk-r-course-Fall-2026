@@ -179,6 +179,10 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum + cortisol_saliva, data = new_df)
+
+vif(complex_model)
 
 ```
 
