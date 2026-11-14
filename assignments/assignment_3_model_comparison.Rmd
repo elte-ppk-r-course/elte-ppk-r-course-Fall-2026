@@ -201,6 +201,7 @@ ased on the VIF results, cortisol_saliva was removed from the model, and the upd
 ```{r}
 plot(new_complex_model, which = 4)
 cooks <- cooks.distance(new_complex_model)
+sort(cooks, decreasing = TRUE)[1:5]
 ```
 
 #### Checking assumptions of the updated model
