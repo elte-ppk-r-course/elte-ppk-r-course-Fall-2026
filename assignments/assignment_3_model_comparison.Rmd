@@ -185,7 +185,7 @@ complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
 vif(complex_model)
 
 ```
-
+Based on the VIF values, there is strong multicollinearity between cortisol_serum (VIF = 6.02) and cortisol_saliva (VIF = 6.59); both exceed the threshold of 5 (and the recommended threshold of 3). The two variables measure the same cortisol level from two different sources, so they are highly correlated. Since serum cortisol is regarded in medical research as the more reliable indicator of stress, I kept cortisol_serum and removed cortisol_saliva from the model. All other predictors had VIF values below 3.
 ### Making decision based on model diagnostics
 
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
