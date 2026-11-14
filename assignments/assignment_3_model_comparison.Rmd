@@ -191,7 +191,8 @@ Based on the VIF values, there is strong multicollinearity between cortisol_seru
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
-
+new_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum, data = new_df)
 ```
 
 #### Checking outliers of the updated model
