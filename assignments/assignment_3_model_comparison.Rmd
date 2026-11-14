@@ -194,11 +194,13 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 new_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
                       cortisol_serum, data = new_df)
 ```
+ased on the VIF results, cortisol_saliva was removed from the model, and the updated model includes age, sex, STAI_trait, pain_cat, mindfulness and cortisol_serum as predictors. The updated model is checked below.
 
 #### Checking outliers of the updated model
 
 ```{r}
-
+plot(new_complex_model, which = 4)
+cooks <- cooks.distance(new_complex_model)
 ```
 
 #### Checking assumptions of the updated model
