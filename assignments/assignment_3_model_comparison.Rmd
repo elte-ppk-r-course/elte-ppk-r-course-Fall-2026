@@ -246,6 +246,9 @@ library(lm.beta)
 
 simple_model <- lm(pain ~ age + sex, data = new_df)
 
+glance(simple_model) %>%
+  select(adj.r.squared, statistic, df, df.residual, p.value)
+
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
