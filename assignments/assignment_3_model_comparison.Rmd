@@ -213,12 +213,13 @@ plot(new_complex_model, which = 2)
 shapiro.test(residuals(new_complex_model))
 ```
 The Q-Q plot showed the standardized residuals following the diagonal line closely, with only minor deviations at the tails, and the Shapiro-Wilk test was not significant (W = 0.993, p = .612). The normality assumption was therefore met.
+
 Linearity assumption
 
 ```{r}
-
+plot(new_complex_model, 1)
 ```
-
+The Residuals vs. Fitted plot showed no strong curvature: the smoothing line stayed close to the horizontal zero line, with only a slight bend at the extreme ends where there are few observations. The linearity assumption was therefore met.
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
