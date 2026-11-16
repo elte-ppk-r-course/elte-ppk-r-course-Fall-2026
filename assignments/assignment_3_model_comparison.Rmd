@@ -241,6 +241,10 @@ All VIF values in the updated model were below 3 (the highest was 1.87 for STAI_
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+library(broom)
+library(lm.beta)
+
+simple_model <- lm(pain ~ age + sex, data = new_df)
 
 ```
 
