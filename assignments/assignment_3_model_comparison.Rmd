@@ -203,15 +203,16 @@ plot(new_complex_model, which = 4)
 cooks <- cooks.distance(new_complex_model)
 sort(cooks, decreasing = TRUE)[1:5]
 ```
-
+In the updated model, the largest Cook's distance values were 0.071 (observations 80 and 109) and 0.066 (observation 105), far below the commonly used cutoff of 1. Although a few observations exceeded the more conservative 4/n rule of thumb (4/158 ≈ 0.025), none of them stood out markedly from the rest, so no observations were excluded.
 #### Checking assumptions of the updated model
 
 Normality assumption
 
 ```{r}
-
+plot(new_complex_model, which = 2)
+shapiro.test(residuals(new_complex_model))
 ```
-
+The Q-Q plot showed the standardized residuals following the diagonal line closely, with only minor deviations at the tails, and the Shapiro-Wilk test was not significant (W = 0.993, p = .612). The normality assumption was therefore met.
 Linearity assumption
 
 ```{r}
