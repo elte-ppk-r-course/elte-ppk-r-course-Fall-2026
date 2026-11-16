@@ -260,11 +260,17 @@ print(coef_table_simple)
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
-ew_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+new_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
                       cortisol_serum, data = new_df)
 glance(new_complex_model) %>%
   select(adj.r.squared, statistic, df, df.residual, p.value)
 
+coef_table_complex <- tidy(new_complex_model, conf.int = TRUE) %>%
+  mutate(beta = lm.beta(new_complex_model)$standardized.coefficients) %>%
+  select(term, B = estimate, CI_low = conf.low, CI_high = conf.high,
+         beta, p = p.value)
+
+print(coef_table_complex)
 ```
 
 Compare the two models.
