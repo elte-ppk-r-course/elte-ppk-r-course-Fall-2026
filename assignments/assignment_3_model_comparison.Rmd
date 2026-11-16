@@ -276,6 +276,7 @@ print(coef_table_complex)
 Compare the two models.
 
 ```{r}
-
+anova(simple_model, new_complex_model)
+AIC(simple_model, new_complex_model)
 ```
 
