@@ -260,6 +260,10 @@ print(coef_table_simple)
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+ew_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum, data = new_df)
+glance(new_complex_model) %>%
+  select(adj.r.squared, statistic, df, df.residual, p.value)
 
 ```
 
