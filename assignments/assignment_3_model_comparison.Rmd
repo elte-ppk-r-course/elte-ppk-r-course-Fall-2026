@@ -220,12 +220,15 @@ Linearity assumption
 plot(new_complex_model, 1)
 ```
 The Residuals vs. Fitted plot showed no strong curvature: the smoothing line stayed close to the horizontal zero line, with only a slight bend at the extreme ends where there are few observations. The linearity assumption was therefore met.
+
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
-
+library(car)
+plot(new_complex_model, which = 3)          
+ncvTest(new_complex_model)      
 ```
-
+The Scale-Location plot showed a roughly horizontal trend line without a funnel shape, and the non-constant variance test was not significant (χ²(1) = 1.02, p = .313). The homoscedasticity assumption was therefore met.
 Multicollinearity assumption
 
 ```{r}
