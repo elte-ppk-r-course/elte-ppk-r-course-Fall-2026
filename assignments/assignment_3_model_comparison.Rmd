@@ -232,8 +232,9 @@ The Scale-Location plot showed a roughly horizontal trend line without a funnel 
 Multicollinearity assumption
 
 ```{r}
-
+vif(new_complex_model)
 ```
+All VIF values in the updated model were below 3 (the highest was 1.87 for STAI_trait), so there is no excess multicollinearity.
 
 ## Model comparison
 
