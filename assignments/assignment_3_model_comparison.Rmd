@@ -253,6 +253,8 @@ coef_table_simple <- tidy(simple_model, conf.int = TRUE) %>%
   mutate(beta = lm.beta(simple_model)$standardized.coefficients) %>%
   select(term, B = estimate, CI_low = conf.low, CI_high = conf.high,
          beta, p = p.value)
+
+print(coef_table_simple)
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
