@@ -280,3 +280,4 @@ anova(simple_model, new_complex_model)
 AIC(simple_model, new_complex_model)
 ```
 
+The simpler model (age and sex) was significant, F(2, 155) = 6.78, p = .002, and explained a small proportion of the variance (adj. R² = 0.069). The more complex model was also significant, F(6, 151) = 12.9, p < .001, with a considerably higher adjusted R² (0.312). The complex model fit significantly better than the simple model, F(4, 151) = 14.70, p < .001, and its AIC was lower (528.53 vs. 572.48).
