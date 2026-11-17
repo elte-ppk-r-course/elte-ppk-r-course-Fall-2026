@@ -281,3 +281,10 @@ AIC(simple_model, new_complex_model)
 ```
 
 The simpler model (age and sex) was significant, F(2, 155) = 6.78, p = .002, and explained a small proportion of the variance (adj. R² = 0.069). The more complex model was also significant, F(6, 151) = 12.9, p < .001, with a considerably higher adjusted R² (0.312). The complex model fit significantly better than the simple model, F(4, 151) = 14.70, p < .001, and its AIC was lower (528.53 vs. 572.48).
+
+# Discussion 
+The simpler model, containing only age and sex, explained about 6.9% of the variance in postoperative pain (adj. R² = 0.069). Adding STAI trait anxiety, pain catastrophizing, mindfulness and serum cortisol raised this to about 31.2% (adj. R² = 0.312). The likelihood ratio (F) test showed that the complex model fit the data significantly better, F(4, 151) = 14.70, p < .001, and its AIC was lower by about 44 points (528.53 vs. 572.48), which is far more than the commonly used difference of 2. Substantial new information was therefore gained by including the psychological and hormonal measures.
+
+In the complex model, two predictors were significant: pain catastrophizing (B = 0.083, 95% CI [0.027, 0.140], p = .004) and serum cortisol (B = 0.543, 95% CI [0.297, 0.790], p < .001). Higher pain catastrophizing and higher serum cortisol were both associated with more pain. Serum cortisol had the largest standardized coefficient (β = 0.357), followed by pain catastrophizing (β = 0.257). Age, sex, trait anxiety and mindfulness were not significant predictors once the other variables were included. Notably, age was a significant negative predictor in the simple model (B = -0.085, p < .001) but not in the complex model (p = .151), so its effect on pain is largely shared with the added variables.
+
+Overall, including pain catastrophizing and cortisol in the model clearly improved our understanding of postoperative pain compared to demographic variables alone.
