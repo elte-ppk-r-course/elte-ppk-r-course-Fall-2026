@@ -273,6 +273,11 @@ coef_table_complex <- tidy(new_complex_model, conf.int = TRUE) %>%
 print(coef_table_complex)
 ```
 
+**Regression equation of the more complex model:**
+
+`pain = 1.94 - 0.034 * age + 0.316 * sex_male - 0.013 * STAI_trait + 0.083 * pain_cat - 0.136 * mindfulness + 0.543 * cortisol_serum`
+
+where sex_male = 1 for males and 0 for females.
 Compare the two models.
 
 ```{r}
