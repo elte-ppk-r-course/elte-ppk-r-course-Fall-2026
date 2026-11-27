@@ -126,9 +126,6 @@ most_ingredients <- cocktail_counts |>
   )
 
 print(most_ingredients)
-  )
-
-print(most_ingredients)
 ```
 he highest number of distinct ingredients in a cocktail is `r max(cocktail_counts$ingredient_count)`.
 The cocktail(s) with the highest number of ingredients: `r paste(most_ingredients$name, collapse = ", ")`.
