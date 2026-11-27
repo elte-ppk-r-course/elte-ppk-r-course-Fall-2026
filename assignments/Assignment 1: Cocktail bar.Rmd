@@ -14,7 +14,7 @@ editor_options:
 -   Data manipulation (e.g. dplyr, tidyr)
 -   String manipulation (e.g. stringr)
 
-```{r setup, include=FALSE}
+```{r setup, include=TRUE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 ```
@@ -43,31 +43,29 @@ head(cocktails)
 The ingredients are currently in a single cell for each cocktail. It would be better to put them in separate rows. Also, the variable should be cleaned of all quantities (e.g. 1/2 oz, 2 dashes, etc.), and the indicator of alcohol content (e.g. 47.3% abv). You will need to use this cleaned table in later tasks.
 
 ```{r}
-cocktails_clean <- cocktails
-
-cocktails_clean$ingredients <- stringr::str_replace_all(
-  cocktails_clean$ingredients,
-  stringr::fixed("<b4/>"),
-  "<br/>"
-)
-
-cocktails_clean <- tidyr::separate_rows(
-  cocktails_clean,
-  ingredients,
-  sep = "<br\\s*/?>"
-)
-
-cocktails_clean$ingredients <- stringr::str_remove_all(
-  cocktails_clean$ingredients,
-  "\\s*\\([^)]*%\\s*abv\\)"
-)
-
-cocktails_clean$ingredients <- stringr::str_remove(
-  cocktails_clean$ingredients,
-  "^\\s*\\d+(?:\\.\\d+|/\\d+)?(?:\\s+\\d+/\\d+)?\\s*(?:oz|dash|dashes?|drops?|bsp|tsp|tbsp)\\s+"
-)
-
-cocktails_clean$ingredients <- trimws(cocktails_clean$ingredients)
+cocktails_clean <- cocktails |>
+  dplyr::mutate(
+    ingredients = stringr::str_replace_all(
+      ingredients,
+      stringr::fixed("<b4/>"),
+      "<br/>"
+    )
+  ) |>
+  tidyr::separate_rows(
+    ingredients,
+    sep = "<br\\s*/?>"
+  ) |>
+  dplyr::mutate(
+    ingredients = stringr::str_remove_all(
+      ingredients,
+      "\\s*\\([^)]*%\\s*abv\\)"
+    ),
+    ingredients = stringr::str_remove(
+      ingredients,
+      "^\\s*\\d+(?:\\.\\d+|/\\d+)?(?:\\s+\\d+/\\d+)?\\s*(?:oz|dash|dashes?|drops?|bsp|tsp|tbsp)\\s+"
+    ),
+    ingredients = stringr::str_trim(ingredients)
+  )
 
 head(cocktails_clean[, c("name", "ingredients")], 10)
 ```
@@ -90,8 +88,8 @@ How many different ingredients you will need?
 
 ```{r}
 nrow(ingredients_list)
-A total of 65 unique ingredients are needed to prepare all the cocktails for the event.
 ```
+A total of `r nrow(ingredients_list)` unique ingredients are needed to prepare all the cocktails.
 
 ## 5. What are the top 10 ingredients?
 
@@ -107,9 +105,9 @@ top_ingredients <- cocktails_clean |>
   )
 
 print(top_ingredients)
-
-The most frequently used ingredient is lemon juice (15X), followed by simple syrup (14X ). Gin and sweet vermouth each appear 13 times, while Angostura bitters and lime juice occur 12 times each. A total of 11 ingredients are included in the top 10 ranking due to a tie at the tenth position.
 ```
+The most frequently used ingredient(s): `r paste(top_ingredients$ingredients[top_ingredients$frequency == max(top_ingredients$frequency)], collapse = ", ")`.
+The highest frequency is `r max(top_ingredients$frequency)` occurrences. A total of `r nrow(top_ingredients)` ingredients appear in the ranking because tied frequencies are retained.
 
 ## 6. Which cocktail(s) has/have the most ingredients?
 
@@ -117,6 +115,7 @@ Count the number of ingredients and filter all the cocktails that has that many.
 
 ```{r}
 cocktail_counts <- cocktails_clean |>
+  dplyr::distinct(name, ingredients) |>
   dplyr::count(name, name = "ingredient_count")
 
 most_ingredients <- cocktail_counts |>
@@ -127,9 +126,12 @@ most_ingredients <- cocktail_counts |>
   )
 
 print(most_ingredients)
+  )
 
-There are six cocktails, which share the highest number of ingredients: Blender Margarita, Carbonated Negroni, Clover Club, De La Louisiane, Pink Lady, and Vieux Carre. Each of these contains 6 ingredients.
+print(most_ingredients)
 ```
+he highest number of distinct ingredients in a cocktail is `r max(cocktail_counts$ingredient_count)`.
+The cocktail(s) with the highest number of ingredients: `r paste(most_ingredients$name, collapse = ", ")`.
 
 ## 7. How many ingredients appear in only one cocktail (rare ingredient)?
 
@@ -144,14 +146,13 @@ rare_ingredients <- cocktails_clean |>
 print(rare_ingredients)
 
 nrow(rare_ingredients)
-
-There are 28 rare ingredients in the cocktail dataset.
 ```
+A total of `r nrow(rare_ingredients)` ingredients appear in only one cocktail and are therefore classified as rare ingredients.
 
 ## 8. Which cocktail has an ingredient that is only used in one cocktail?
 
 ```{r}
- cocktails_with_rare <- cocktails_clean |>
+cocktails_with_rare <- cocktails_clean |>
   dplyr::semi_join(
     rare_ingredients,
     by = "ingredients"
@@ -160,37 +161,28 @@ There are 28 rare ingredients in the cocktail dataset.
   dplyr::arrange(name, ingredients)
 
 print(cocktails_with_rare, n = Inf)
-
-Based on the cleaned dataset, 22 different cocktails contain at least one ingredient that is used in only one cocktail. Some cocktails contain multiple rare ingredients. The table below lists the cocktails and their corresponding rare ingredients.
 ```
+Based on the cleaned dataset, `r dplyr::n_distinct(cocktails_with_rare$name)` different cocktails contain at least one ingredient that is used in only one cocktail. Some cocktails contain multiple rare ingredients. The table above lists the cocktails and their corresponding rare ingredients.
 
 ## 9. What are the cocktails without rare ingredients?
 
 ```{r}
 cocktails_without_rare <- cocktails_clean |>
   dplyr::distinct(name) |>
-  dplyr::anti_join(cocktails_with_rare, by = "name") |>
+  dplyr::anti_join(
+    cocktails_with_rare,
+    by = "name"
+  ) |>
   dplyr::arrange(name)
 
 print(cocktails_without_rare, n = Inf)
-
-There are the coctails: Bee's Knees, Between the Sheets, Bijou, Blinker, Bobby Burns, Brady Crusta, Brown Derby, Carbonated Margarita, Carbonated Whiskey Sour, Champs-Elysses, Chartruth, Classic Daiquiri, Corpse Reviver #2, Daiquiri with More Lime, Fresh Lime Gimlet, Gold Rush, Hemingway Daiquiri, Honeysuckle, Improved Whiskey Cocktail, Jack Rose, Manhatan (Boubon, 45% abv), Manhatan (Rye, 50% abv), Margarita, Negroni, Old Fashioned, Old Pal, Pegu Club, Rob Roy, Sidecar, Southside, Vieux Carre, Whiskey Sour, and Widow's Kiss
-
 ```
+A total of `r nrow(cocktails_without_rare)` cocktails do not contain any rare ingredients.
+These cocktails are: `r paste(cocktails_without_rare$name, collapse = ", ")`.
 
 ## 10. Create a cheat sheet for the bartender!
 
 Create a matrix that shows all cocktail names as rows and all ingredients as columns. When a cocktail requires an ingredient, there should be an "X" in the cell, otherwise, the cell should remain empty. Example:
-
-```{r echo=FALSE}
-tribble(~name, ~Lime, ~`White rum`, ~`Cane sugar`, ~`Coca-cola`, ~Mint, ~Soda,
-        "Caipirissima", "X", "X", "X", "", "", "",
-        "Cuba Libre", "X", "X", "", "X","","",
-        "Mojito", "X", "X", "", "", "X", "X") %>% 
-    relocate(name, sort(names(.)))
-
-
-```
 
 ```{r}
 bartender_cheatsheet <- cocktails_clean |>
@@ -202,11 +194,21 @@ bartender_cheatsheet <- cocktails_clean |>
     values_fill = ""
   ) |>
   dplyr::arrange(name)
-bartender_cheatsheet
- 
-The bartender cheat sheet contains 55 cocktails and 62 unique ingredients. Each row represents a cocktail, and each ingredient is displayed in a separate column. An "X" indicates that the ingredient is required, while an empty cell indicates that it is not needed.
-```
 
+ingredient_columns <- sort(
+  setdiff(names(bartender_cheatsheet), "name")
+)
+
+bartender_cheatsheet <- bartender_cheatsheet |>
+  dplyr::select(
+    name,
+    dplyr::all_of(ingredient_columns)
+  )
+
+print(bartender_cheatsheet, width = Inf)
+```
+The bartender cheat sheet contains `r nrow(bartender_cheatsheet)` cocktails and `r ncol(bartender_cheatsheet) - 1` unique ingredients.
+Each row represents a cocktail, and each ingredient is displayed in a separate column in alphabetical order. An "X" indicates that the ingredient is required, while an empty cell indicates that it is not needed.
 
 Congrats, the bar is now officially open!
 
