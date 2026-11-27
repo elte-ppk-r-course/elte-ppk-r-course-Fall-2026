@@ -114,6 +114,10 @@ The highest frequency is `r max(top_ingredients$frequency)` occurrences. A total
 Count the number of ingredients and filter all the cocktails that has that many.
 
 ```{r}
+cocktail_counts <- cocktails_clean |>
+  dplyr::distinct(name, ingredients) |>
+  dplyr::count(name, name = "ingredient_count")
+
 most_ingredients <- cocktail_counts |>
   dplyr::slice_max(
     order_by = ingredient_count,
