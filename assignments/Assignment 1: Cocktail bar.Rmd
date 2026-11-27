@@ -104,7 +104,7 @@ top_ingredients <- cocktails_clean |>
     with_ties = TRUE
   )
 
-print(top_ingredients)
+print(top_ingredients, n = Inf)
 ```
 The most frequently used ingredient(s): `r paste(top_ingredients$ingredients[top_ingredients$frequency == max(top_ingredients$frequency)], collapse = ", ")`.
 The highest frequency is `r max(top_ingredients$frequency)` occurrences. A total of `r nrow(top_ingredients)` ingredients appear in the ranking because tied frequencies are retained.
@@ -127,7 +127,7 @@ most_ingredients <- cocktail_counts |>
 
 print(most_ingredients)
 ```
-he highest number of distinct ingredients in a cocktail is `r max(cocktail_counts$ingredient_count)`.
+The highest number of distinct ingredients in a cocktail is `r max(cocktail_counts$ingredient_count)`.
 The cocktail(s) with the highest number of ingredients: `r paste(most_ingredients$name, collapse = ", ")`.
 
 ## 7. How many ingredients appear in only one cocktail (rare ingredient)?
@@ -202,7 +202,7 @@ bartender_cheatsheet <- bartender_cheatsheet |>
     dplyr::all_of(ingredient_columns)
   )
 
-print(bartender_cheatsheet, width = Inf)
+print(bartender_cheatsheet,n = Inf, width = Inf)
 ```
 The bartender cheat sheet contains `r nrow(bartender_cheatsheet)` cocktails and `r ncol(bartender_cheatsheet) - 1` unique ingredients.
 Each row represents a cocktail, and each ingredient is displayed in a separate column in alphabetical order. An "X" indicates that the ingredient is required, while an empty cell indicates that it is not needed.
