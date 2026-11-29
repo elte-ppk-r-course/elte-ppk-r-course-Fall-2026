@@ -1,0 +1,212 @@
+---
+title: "Assignment 1: The cocktail bar (data transformation and manipulation)"
+author: "Adél Magyar"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+# Skills needed to solve this assignment
+
+-   Using R and RStudio, reading data
+-   Reporting using RMarkdown
+-   Using Git and Github (for submitting the task)
+-   Data manipulation (e.g. dplyr, tidyr)
+-   String manipulation (e.g. stringr)
+
+```{r setup, include=TRUE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+```
+
+# Background
+
+Your Cuban uncle sets up a cocktail bar in downtown Budapest. He has a secret list of cocktails that he would like to serve in the bar. He asks you to do create a few lists and tables to set up the shop. As your uncle is a secret hipster, he has a dataset on Github that you can use for the task!
+
+![](https://media1.tenor.com/images/57a519cffd0ad4693be3b9c94b211540/tenor.gif?itemid=5195211){width="320"}
+
+Note: There are several different ways to solve these tasks, feel free to come up with your own.
+
+## 1. Read the data
+
+Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You can also find the codebook there.
+
+```{r}
+cocktails <- readr::read_tsv(
+  "https://raw.githubusercontent.com/nthun/cocktail-balance/master/cocktail_data.tsv"
+)
+head(cocktails)
+```
+
+## 2. Transform the data table and clean the ingredient variable!
+
+The ingredients are currently in a single cell for each cocktail. It would be better to put them in separate rows. Also, the variable should be cleaned of all quantities (e.g. 1/2 oz, 2 dashes, etc.), and the indicator of alcohol content (e.g. 47.3% abv). You will need to use this cleaned table in later tasks.
+
+```{r}
+cocktails_clean <- cocktails |>
+  dplyr::mutate(
+    ingredients = stringr::str_replace_all(
+      ingredients,
+      stringr::fixed("<b4/>"),
+      "<br/>"
+    )
+  ) |>
+  tidyr::separate_rows(
+    ingredients,
+    sep = "<br\\s*/?>"
+  ) |>
+  dplyr::mutate(
+    ingredients = stringr::str_remove_all(
+      ingredients,
+      "\\s*\\([^)]*%\\s*abv\\)"
+    ),
+    ingredients = stringr::str_remove(
+      ingredients,
+      "^\\s*\\d+(?:\\.\\d+|/\\d+)?(?:\\s+\\d+/\\d+)?\\s*(?:oz|dash|dashes?|drops?|bsp|tsp|tbsp)\\s+"
+    ),
+    ingredients = stringr::str_trim(ingredients)
+  )
+
+head(cocktails_clean[, c("name", "ingredients")], 10)
+```
+
+## 3. All ingredients in alphabetical order
+
+Before opening the bar, you need to find a reliable supplier that has all the ingredients. You need to send a list of all possible ingredients you will need. They don't need the quantities (i.e. how many of these are needed), just the names of the ingredients.
+
+```{r}
+ingredients_list <- cocktails_clean |>
+  dplyr::distinct(ingredients) |>
+  dplyr::arrange(ingredients)
+
+print(ingredients_list, n = Inf)
+```
+
+## 4. Number of unique ingredients
+
+How many different ingredients you will need?
+
+```{r}
+nrow(ingredients_list)
+```
+A total of `r nrow(ingredients_list)` unique ingredients are needed to prepare all the cocktails.
+
+## 5. What are the top 10 ingredients?
+
+What are the 10 most frequently used ingredients? If there are ties, you can list more than 10.
+
+```{r}
+top_ingredients <- cocktails_clean |>
+  dplyr::count(ingredients, name = "frequency") |>
+  dplyr::slice_max(
+    order_by = frequency,
+    n = 10,
+    with_ties = TRUE
+  )
+
+print(top_ingredients, n = Inf)
+```
+The most frequently used ingredient(s): `r paste(top_ingredients$ingredients[top_ingredients$frequency == max(top_ingredients$frequency)], collapse = ", ")`.
+The highest frequency is `r max(top_ingredients$frequency)` occurrences. A total of `r nrow(top_ingredients)` ingredients appear in the ranking because tied frequencies are retained.
+
+## 6. Which cocktail(s) has/have the most ingredients?
+
+Count the number of ingredients and filter all the cocktails that has that many.
+
+```{r}
+cocktail_counts <- cocktails_clean |>
+  dplyr::distinct(name, ingredients) |>
+  dplyr::count(name, name = "ingredient_count")
+
+most_ingredients <- cocktail_counts |>
+  dplyr::slice_max(
+    order_by = ingredient_count,
+    n = 1,
+    with_ties = TRUE
+  )
+
+print(most_ingredients)
+```
+The highest number of distinct ingredients in a cocktail is `r max(cocktail_counts$ingredient_count)`.
+The cocktail(s) with the highest number of ingredients: `r paste(most_ingredients$name, collapse = ", ")`.
+
+## 7. How many ingredients appear in only one cocktail (rare ingredient)?
+
+Count all cocktails with only one ingredient, and
+
+```{r}
+rare_ingredients <- cocktails_clean |>
+  dplyr::distinct(name, ingredients) |>
+  dplyr::count(ingredients, name = "frequency") |>
+  dplyr::filter(frequency == 1)
+
+print(rare_ingredients)
+
+nrow(rare_ingredients)
+```
+A total of `r nrow(rare_ingredients)` ingredients appear in only one cocktail and are therefore classified as rare ingredients.
+
+## 8. Which cocktail has an ingredient that is only used in one cocktail?
+
+```{r}
+cocktails_with_rare <- cocktails_clean |>
+  dplyr::semi_join(
+    rare_ingredients,
+    by = "ingredients"
+  ) |>
+  dplyr::distinct(name, ingredients) |>
+  dplyr::arrange(name, ingredients)
+
+print(cocktails_with_rare, n = Inf)
+```
+Based on the cleaned dataset, `r dplyr::n_distinct(cocktails_with_rare$name)` different cocktails contain at least one ingredient that is used in only one cocktail. Some cocktails contain multiple rare ingredients. The table above lists the cocktails and their corresponding rare ingredients.
+
+## 9. What are the cocktails without rare ingredients?
+
+```{r}
+cocktails_without_rare <- cocktails_clean |>
+  dplyr::distinct(name) |>
+  dplyr::anti_join(
+    cocktails_with_rare,
+    by = "name"
+  ) |>
+  dplyr::arrange(name)
+
+print(cocktails_without_rare, n = Inf)
+```
+A total of `r nrow(cocktails_without_rare)` cocktails do not contain any rare ingredients.
+These cocktails are: `r paste(cocktails_without_rare$name, collapse = ", ")`.
+
+## 10. Create a cheat sheet for the bartender!
+
+Create a matrix that shows all cocktail names as rows and all ingredients as columns. When a cocktail requires an ingredient, there should be an "X" in the cell, otherwise, the cell should remain empty. Example:
+
+```{r}
+bartender_cheatsheet <- cocktails_clean |>
+  dplyr::distinct(name, ingredients) |>
+  dplyr::mutate(required = "X") |>
+  tidyr::pivot_wider(
+    names_from = ingredients,
+    values_from = required,
+    values_fill = ""
+  ) |>
+  dplyr::arrange(name)
+
+ingredient_columns <- sort(
+  setdiff(names(bartender_cheatsheet), "name")
+)
+
+bartender_cheatsheet <- bartender_cheatsheet |>
+  dplyr::select(
+    name,
+    dplyr::all_of(ingredient_columns)
+  )
+
+print(bartender_cheatsheet,n = Inf, width = Inf)
+```
+The bartender cheat sheet contains `r nrow(bartender_cheatsheet)` cocktails and `r ncol(bartender_cheatsheet) - 1` unique ingredients.
+Each row represents a cocktail, and each ingredient is displayed in a separate column in alphabetical order. An "X" indicates that the ingredient is required, while an empty cell indicates that it is not needed.
+
+Congrats, the bar is now officially open!
+
+![](https://i.pinimg.com/originals/4e/c1/0c/4ec10c9d32b2c7c28b4b638c7f809ec5.gif){width="320"}
