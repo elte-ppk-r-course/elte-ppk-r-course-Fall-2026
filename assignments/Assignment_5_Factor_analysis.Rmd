@@ -257,6 +257,9 @@ normality_stats <- psych::describe(ars_items)
 normality_stats[, c("skew", "kurtosis")]
 
 ```
+### Interpretation of Factorability and Normality
+
+The Kaiser-Meyer-Olkin (KMO) measure indicated good sampling adequacy (KMO = 0.88), suggesting that the correlation structure was suitable for exploratory factor analysis.Mardia's test indicated significant multivariate skewness and kurtosis (both p < .001), suggesting a violation of the multivariate normality assumption. Therefore, the MINRES extraction method was selected as a less distribution-dependent alternative to maximum likelihood extraction.Of the original 154 participants, 150 had complete data on all 28 Animal Rights Scale items and were included in the factor analysis.
 
 ## Create scree plot
 
@@ -305,23 +308,57 @@ An oblimin rotation was applied because the underlying dimensions of attitudes t
 
 Sort the communality scores in decreasing order.
 
+
+### Variance Explained by the Four Factors
+
+The following table presents the post-extraction sums of squared loadings and the proportion of variance explained by each retained factor.
+
 ```{r}
-communalities_sorted <- sort(
-  efa_4$communality,
-  decreasing = TRUE
+variance_accounted <- efa_4$Vaccounted
+
+variance_table <- data.frame(
+  Factor = colnames(variance_accounted),
+  SS_Loadings = round(
+    variance_accounted["SS loadings", ], 2
+  ),
+  Variance_Explained = round(
+    variance_accounted["Proportion Var", ] * 100, 2
+  ),
+  Cumulative_Variance = round(
+    variance_accounted["Cumulative Var", ] * 100, 2
+  )
 )
 
-print(round(communalities_sorted, 3))
+knitr::kable(
+  variance_table,
+  col.names = c(
+    "Factor",
+    "SS Loadings",
+    "Variance Explained (%)",
+    "Cumulative Variance (%)"
+  ),
+  caption = "Post-extraction Variance Explained by the Four Factors"
+)
 ```
+
+### Interpretation of Explained Variance
+
+The four-factor solution accounted for approximately 41% of the total variance in the 28 Animal Rights Scale items. MR1 explained the largest proportion of variance (approximately 13%), followed by MR2 (12%), MR4 (10%), and MR3 (7%).
+
+The results suggest that the four retained factors capture several meaningful dimensions of attitudes towards animal rights. However, a substantial proportion of the total variance remained unexplained.
+
 
 Calculate the mean communality scores.
 
 ```{r}
 mean_communality <- mean(efa_4$communality)
-
 round(mean_communality, 3)
-
 ```
+
+### Interpretation of Communalities
+
+The average post-extraction communality was 0.412, indicating that the retained factors explained approximately 41.2% of the variance in an average item. Nine items had communalities below 0.30, suggesting that these items were relatively poorly represented by the four-factor solution. The lowest communality was observed for item ar3 (h² = 0.188), followed by ar16 (h² = 0.206) and ar28 (h² = 0.208).
+Despite these relatively low values, all 28 items were retained to preserve the original scale content and allow an exploratory interpretation of the complete item set.However, the relatively low communalities of several items should be acknowledged as a limitation, as they may indicate that the four-factor solution does not fully capture the complexity of attitudes towards animal rights.
 
 Show the factor loadings for the chosen factor structure.
 
@@ -430,7 +467,8 @@ colSums(is.na(factor_scores_full))
 head(animal_with_scores)
 
 ```
-
+The original dataset consisted of 154 participants. Missing values were handled using complete-case analysis for the exploratory factor analysis.Participants with missing responses on any of the 28 Animal Rights Scale items were excluded from the factor analysis. Consequently, the final sample for the factor analysis consisted of 150 participants.Factor scores were calculated for these 150 participants and subsequently merged with the original dataset. Participants with incomplete ARS responses were assigned missing factor scores. For the multiple linear regression analysis, observations with missing values in the dependent variable or any of the four factor scores were excluded automatically. The final regression sample consisted of 149 participants.
+Although complete-case analysis provides a straightforward approach to handling missing data, it reduces the available sample size and may introduce bias if the missing values are not missing completely at random.
 Run the logistic regression.
 
 ```{r}
@@ -442,6 +480,36 @@ regression_model <- lm(
 summary(regression_model)
 
 ```
+
+### Regression Assumption Checks
+
+The assumptions of multiple linear regression were examined using diagnostic plots and variance inflation factors (VIFs).
+
+```{r regression_assumptions, fig.width=10, fig.height=5}
+par(mfrow = c(1, 2))
+
+plot(regression_model, which = 1)
+plot(regression_model, which = 2)
+
+par(mfrow = c(1, 1))
+
+predictor_matrix <- model.matrix(regression_model)[, -1, drop = FALSE]
+
+vif_values <- diag(
+  solve(cor(predictor_matrix))
+)
+
+vif_table <- data.frame(
+  Predictor = names(vif_values),
+  VIF = round(vif_values, 2)
+)
+
+knitr::kable(
+  vif_table,
+  caption = "Variance Inflation Factors for Regression Predictors"
+)
+```
+The residuals-versus-fitted plot was used to assess linearity and homoscedasticity. A random distribution of residuals around zero, without a clear pattern, would support these assumptions.The normal Q-Q plot was used to evaluate the distribution of regression residuals. Points following the reference line would indicate approximate normality, while substantial deviations would suggest a possible violation. Multicollinearity was assessed using variance inflation factors. VIF values below 5 were considered indicative of no substantial multicollinearity, although lower values are preferable.The diagnostic plots and VIF values should be considered when interpreting the regression findings.
 
 
 ### Linear Regression Results
