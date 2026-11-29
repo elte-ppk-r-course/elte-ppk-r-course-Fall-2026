@@ -1,6 +1,6 @@
 ---
 title: 'Assignment 2: Data visualization'
-author: "Tamas Nagy"
+author: "Adél Magyar"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -17,9 +17,9 @@ You will have to create 3 plots based on the datasets and instructions detailed 
 -   Data visuzlization (ggplot2)
 
 ```{r setup, include=TRUE, echo=TRUE}
-knitr::opts_chunk$set(echo = FALSE)
+knitr::opts_chunk$set(echo = TRUE)
+
 library(tidyverse)
-library(tidytuesdayR)
 ```
 
 ## Task 1: Climbing expeditions
