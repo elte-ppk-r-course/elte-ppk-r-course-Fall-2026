@@ -103,7 +103,20 @@ Talk about the limitations of your study and findings.
 Read the Animal Rights Scale (ARQ) dataset from the 'data/' folder. Pay attention to the extension.
 
 ```{r}
-data_path <- "assignment_5_dataset.csv"
+
+possible_paths <- c(
+  "assignment_5_dataset.csv",
+  "data/assignment_5_dataset.csv",
+  "../data/assignment_5_dataset.csv"
+)
+
+data_path <- possible_paths[
+  file.exists(possible_paths)
+][1]
+
+if (is.na(data_path)) {
+  stop("The dataset could not be found.")
+}
 
 animal_data <- readr::read_csv(data_path)
 
@@ -509,8 +522,12 @@ knitr::kable(
   caption = "Variance Inflation Factors for Regression Predictors"
 )
 ```
-The residuals-versus-fitted plot was used to assess linearity and homoscedasticity. A random distribution of residuals around zero, without a clear pattern, would support these assumptions.The normal Q-Q plot was used to evaluate the distribution of regression residuals. Points following the reference line would indicate approximate normality, while substantial deviations would suggest a possible violation. Multicollinearity was assessed using variance inflation factors. VIF values below 5 were considered indicative of no substantial multicollinearity, although lower values are preferable.The diagnostic plots and VIF values should be considered when interpreting the regression findings.
 
+### Interpretation of Regression Diagnostics
+
+The residuals-versus-fitted plot showed that the residuals were distributed around zero, although minor deviations from a completely random pattern were observed. No clear funnel-shaped pattern was apparent, suggesting that severe heteroscedasticity was not evident.
+The normal Q-Q plot showed deviations from the reference line, particularly in the tails of the distribution. This suggests that the normality assumption was not fully satisfied and that the regression results should be interpreted with caution.
+The variance inflation factors ranged from 1.38 to 2.04, with all values remaining below the commonly used threshold of 5. Therefore, substantial multicollinearity was not detected among the four predictors.Overall, the diagnostic results did not indicate severe multicollinearity, but some departures from the regression assumptions were observed.
 
 ### Linear Regression Results
 A multiple linear regression analysis was conducted to examine whether the four extracted factors predicted participants' scores on the liberalism variable.
