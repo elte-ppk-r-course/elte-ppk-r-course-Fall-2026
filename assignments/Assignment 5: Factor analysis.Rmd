@@ -277,6 +277,11 @@ parallel_result <- psych::fa.parallel(
   main = "Parallel Analysis Scree Plot - Animal Rights Scale"
 )
 ```
+### Interpretation of the Parallel Analysis
+
+The parallel analysis supported the retention of four factors. Therefore, a four-factor solution was selected for the exploratory factor analysis. This decision was based on the empirical results of the parallel analysis rather than on an arbitrary choice of the number of factors.
+
+The four-factor solution was subsequently examined using the rotated factor loading matrix to identify and interpret the underlying dimensions.
 
 ## Run the factor analysis
 
