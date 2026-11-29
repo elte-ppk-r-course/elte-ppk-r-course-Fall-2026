@@ -156,7 +156,7 @@ Recode the sex and party variables as factor type variables with the following l
 animal_data$sex <- factor(
   animal_data$sex,
   levels = c(1, 2),
-  labels = c("Female", "Male")
+  labels = c("Male", "Female")
 )
 
 animal_data$party <- factor(
@@ -385,6 +385,12 @@ psych::fa.diagram(
   main = "Four-Factor Structure of the Animal Rights Scale"
 )
 ```
+Based on the rotated factor loading matrix, four interpretable dimensions were identified.
+
+**Factor MR1 – Opposition to Animal Exploitation:** This factor primarily reflects opposition to using animals for clothing and other human purposes. The strongest loadings were observed for items ar5, ar13, and ar4.
+**Factor MR2 – Opposition to Animal Experimentation:** This factor captures critical attitudes toward animal experimentation and beliefs about alternatives to animal research. Items ar17, ar6, ar2, and ar27 showed particularly strong loadings.
+**Factor MR3 – Concern for Animal Suffering and Research Necessity:** This factor reflects concern about animal suffering and skepticism regarding the necessity of animal experimentation. The strongest loadings included ar21, ar19, and ar20, with negatively worded or reverse-keyed items contributing in the opposite direction.
+**Factor MR4 – Ethical Opposition to Meat Consumption and Killing:** This factor reflects ethical concerns about eating animals and killing them for human purposes. Items ar10, ar7, ar24, and ar28 contributed most strongly to this dimension.
 
 ## Run linear regression
 
@@ -436,6 +442,13 @@ regression_model <- lm(
 summary(regression_model)
 
 ### Linear Regression Results
+A multiple linear regression analysis was conducted to examine whether the four extracted factors predicted participants' scores on the liberalism variable.
+The overall regression model was statistically significant, F(4, 144) = 4.45, p = .002. The model explained approximately 11.0% of the variance in liberalism scores (R² = .110, adjusted R² = .085).
+Of the four predictors, only MR4 was statistically significant (B = 0.360, p < .001). Higher scores on this factor were associated with higher scores on the liberalism variable, controlling for the other three factors.
+MR1, MR2, and MR3 were not statistically significant predictors (all p > .05).
+MR4 was therefore identified as the strongest predictor in this model. Its partial R² was approximately .089, indicating the largest unique contribution among the four factors.
 
-```
+### Limitations
 
+Several limitations should be considered when interpreting the findings.vFirst, the sample size was relatively modest, which may affect the stability of the extracted factor structure. Although the original dataset contained 154 participants, complete-case analysis reduced the sample to 150 for factor analysis and 149 for regression. Second, the assumption of multivariate normality was violated. Although MINRES extraction was selected partly because of its lower dependence on this assumption, the results should still be interpreted cautiously. Third, the average item communality was relatively low (0.412), indicating that the retained factors explained a limited proportion of variance in several items. All items were retained, but some may not be adequately represented by the four-factor solution.
+ Finally, the regression model explained only a modest proportion of the variance in liberalism scores. Other relevant psychological, demographic, and contextual variables may contribute to political attitudes.
