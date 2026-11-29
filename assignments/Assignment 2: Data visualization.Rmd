@@ -16,7 +16,7 @@ You will have to create 3 plots based on the datasets and instructions detailed 
 -   Data manipulation (e.g. dplyr, tidyr), and working with factors (forcats)
 -   Data visuzlization (ggplot2)
 
-```{r setup, include=FALSE}
+```{r setup, include=TRUE, echo=TRUE}
 knitr::opts_chunk$set(echo = FALSE)
 library(tidyverse)
 library(tidytuesdayR)
