@@ -443,6 +443,7 @@ summary(regression_model)
 
 ```
 
+
 ### Linear Regression Results
 A multiple linear regression analysis was conducted to examine whether the four extracted factors predicted participants' scores on the liberalism variable.
 The overall regression model was statistically significant, F(4, 144) = 4.45, p = .002. The model explained approximately 11.0% of the variance in liberalism scores (R² = .110, adjusted R² = .085).
