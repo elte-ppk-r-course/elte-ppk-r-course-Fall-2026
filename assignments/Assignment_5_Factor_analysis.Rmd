@@ -1,5 +1,5 @@
 ---
-title: "Assignment 6: "
+title: "Assignment 5 "
 author: "Adél Magyar"
 output: html_document
 editor_options: 
@@ -103,11 +103,7 @@ Talk about the limitations of your study and findings.
 Read the Animal Rights Scale (ARQ) dataset from the 'data/' folder. Pay attention to the extension.
 
 ```{r}
-data_path <- if (file.exists("data/assignment_5_dataset.csv")) {
-  "data/assignment_5_dataset.csv"
-} else {
-  "../data/assignment_5_dataset.csv"
-}
+data_path <- "assignment_5_dataset.csv"
 
 animal_data <- readr::read_csv(data_path)
 
@@ -332,6 +328,27 @@ Show the factor loadings for the chosen factor structure.
 To interpret the four-factor solution, the items with the largest absolute factor loadings were identified for each factor.
 
 ```{r}
+loading_table <- as.data.frame(
+  unclass(efa_4$loadings)
+)
+
+loading_table$item <- rownames(loading_table)
+loading_table$h2 <- efa_4$communality
+
+loading_table <- loading_table |>
+  dplyr::relocate(item) |>
+  dplyr::mutate(
+    dplyr::across(
+      where(is.numeric),
+      ~ round(.x, 2)
+    )
+  )
+
+knitr::kable(
+  loading_table,
+  caption = "Four-factor pattern matrix and item communalities"
+)
+
 factor_items <- loading_table |>
   tidyr::pivot_longer(
     cols = dplyr::starts_with("MR"),
@@ -344,11 +361,15 @@ factor_items <- loading_table |>
     n = 6,
     with_ties = FALSE
   ) |>
-  dplyr::arrange(factor, dplyr::desc(abs(loading))) |>
+  dplyr::arrange(
+    factor,
+    dplyr::desc(abs(loading))
+  ) |>
   dplyr::ungroup()
 
 knitr::kable(
   factor_items,
+  digits = 2,
   caption = "Six strongest item loadings for each factor"
 )
 ```
