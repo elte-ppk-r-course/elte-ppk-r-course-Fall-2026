@@ -1,6 +1,6 @@
 ---
 title: 'Assignment 2: Data visualization'
-author: "Tamas Nagy"
+author: "Jázmin Mikó"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -31,6 +31,22 @@ The 2020-09-22 TidyTueday datasets are about climbing expeditions. From the thre
 -   The bar colors use the viridis palette and light theme.
 
 ```{r}
+expeditions <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-09-22/expeditions.csv')
+
+expeditions
+
+top_15 <- mutate(expeditions, peak_name = fct_lump(peak_name, n =15))
+top_15 <- filter(top_15, peak_name != "Other")
+
+num_try <- count(top_15, peak_name, season)
+num_try <- mutate(num_try, peak_name = fct_reorder(peak_name, n, sum))
+
+ggplot(num_try, aes(n, peak_name, fill = season)) + 
+  geom_col() +
+  labs(title = "The 15 most popular peaks stacked by season of expedition", y = NULL, x = "Number of expeditions") +
+  scale_fill_viridis_d() +
+  theme_light() +
+  theme(legend.position = 'bottom')
 
 ```
 
@@ -45,6 +61,18 @@ Notes:
 -   The line size is 1.2, the colors are from the brewer "Dark2" palette. The theme is set to minimal.
 
 ```{r}
+phd_field <- readr::read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2019/2019-02-19/phd_by_field.csv")
+
+num_broad <- count(phd_field, broad_field, year, wt = n_phds)
+
+
+ggplot(num_broad, aes(year, n, colour = broad_field)) +
+         geom_line(aes(group = broad_field), linewidth = 1.2) +
+  scale_x_continuous(breaks = scales::pretty_breaks()) +
+  scale_y_continuous(labels = scales::comma_format()) +
+  theme_minimal() +
+  scale_color_brewer(palette = "Dark2") +
+  labs(title = "Number of awarded Ph.D.-s in the US by year", x = NULL, y = NULL, colour = "Broad field")
 
 ```
 
@@ -59,5 +87,20 @@ Notes:
 -   The point size is 2, . The theme is set to light.
 
 ```{r}
+commute_mode <- readr::read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2019/2019-11-05/commute.csv")
 
+bystate <- count(commute_mode, state_abb, state_region, mode, wt = n)
+bystate <- pivot_wider(bystate, names_from = mode, values_from = n)
+
+ggplot(bystate, aes(Walk, Bike, colour = state_region)) +
+  geom_point(size = 2) +
+  geom_text(aes(label = state_abb), colour = 'black', check_overlap = TRUE) +
+  scale_x_log10(labels = scales::comma_format()) +
+  scale_y_log10(labels = scales::comma_format(), limits = c(50, NA)) +
+   labs(title = "Number of people walking vs biking work in each USA state", x = "Number of people walking to work (log N)", y = "Number of people biking to work (log N)", colour = "State region") +
+  theme_light()
+  
+  
+  
+  
 ```

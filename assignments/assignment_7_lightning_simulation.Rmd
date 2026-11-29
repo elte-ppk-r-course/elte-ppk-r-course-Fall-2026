@@ -1,6 +1,6 @@
 ---
 title: "Assignment 7: Lightning simulation"
-author: "Tamas Nagy"
+author: "Jázmin Mikó"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -33,5 +33,52 @@ There is no dataset for this project. You have to simulate from scratch!
 
 ```{r}
 
+width <- 150
+height <- 100
+
+lightning_matrix <- matrix(0, height, width)
+
+lightning <- function(mat, start_y, start_x) {
+  x <- start_x
+  y <- start_y
+  if(!(y <= height && x >= 1 && x <= width)) {
+   return(mat) 
+  }
+  mat[y, x] <- 1
+  if(runif(1) < 0.01) {
+      mat <- lightning(mat, y, x)
+  }
+  #while(y <= height && x >= 1 && x <= width) {
+    #print(x)
+    #mat[y, x] <- 1
+    #if(runif(1) < 0.01) {
+      #mat <- lightning(mat, y, x) 
+    
+  y <- y + sample(c(0, 1),1)
+  x <- x + sample(c(-1, 0, 1),1)
+    
+  mat <- lightning(mat, y, x)
+    
+  mat
+}
+
+lightning_matrix <- lightning(lightning_matrix, 1, width%/%2)
+
+image(t(lightning_matrix[height:1,]),
+      axes = FALSE,
+      asp = height/width,
+      col = c("black", "white"))
+
+
 ```
 
+# Animation
+```{r}
+library(gganimate)
+whites <- as.data.frame(which(lightning_matrix == 1, arr.ind = TRUE))
+
+draw <- ggplot(whites, aes(col, row)) + geom_tile(fill = "white", width = 1, height = 1) + scale_y_reverse() + theme_void() + theme(panel.background = element_rect(fill = "black")) + transition_time(row) + shadow_mark(past = TRUE)
+
+animate(draw, n_frames = 60, fps = 50)
+
+```
