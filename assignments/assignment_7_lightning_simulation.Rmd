@@ -70,6 +70,15 @@ image(t(lightning_matrix[height:1,]),
       col = c("black", "white"))
 
 
-
 ```
 
+# Animation
+```{r}
+library(gganimate)
+whites <- as.data.frame(which(lightning_matrix == 1, arr.ind = TRUE))
+
+draw <- ggplot(whites, aes(col, row)) + geom_tile(fill = "white", width = 1, height = 1) + scale_y_reverse() + theme_void() + theme(panel.background = element_rect(fill = "black")) + transition_time(row) + shadow_mark(past = TRUE)
+
+animate(draw, n_frames = 60, fps = 50)
+
+```
