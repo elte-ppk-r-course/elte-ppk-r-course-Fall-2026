@@ -73,7 +73,7 @@ view()
 
 How many different ingredients you will need?
 
-```{r unique-ingredients}
+```{r unique-ingredients, echo = TRUE}
 n_ingredients <- coctail_ingredients_alphabetical %>%
   count(ingredients) %>%
   summarise(n_unique = n_distinct(ingredients))
@@ -163,7 +163,7 @@ tribble(~name, ~Lime, ~`White rum`, ~`Cane sugar`, ~`Coca-cola`, ~Mint, ~Soda,
     relocate(name, sort(names(.)))
 ```
 
-```{r cheat-sheet, echo = TRUE}
+```{r cheat-sheet, echo = FALSE}
 cheat_sheet <- coctail_clean %>%
   mutate(ingredients = str_to_sentence(ingredients)) %>%
   filter(ingredients != "") %>%         
