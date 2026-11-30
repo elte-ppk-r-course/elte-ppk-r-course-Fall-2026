@@ -1,6 +1,6 @@
 ---
 title: "Assignment 3: Model comparison"
-author: "Marton Kovacs"
+author: "Szuhai Virág"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -58,8 +58,18 @@ In your discussion of the findings, briefly interpret the results of the above a
 
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
-```{r}
+```{r setup, include= FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+library(tidyverse)
+library(readxl)
+library(car)
+library(broom)
+library(lm.beta)
+library(here)
 
+df <- read_excel(here::here("data", "assignment_3_dataset.xlsx"))
+
+head(df)
 ```
 
 ## Data and model diagnostics 
@@ -68,7 +78,38 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
-```{r}
+```{r EDA}
+#checking categorical data 
+ggplot(df, aes(x = sex)) + 
+  geom_bar()
+
+#checking numerical data
+df %>%
+  select(pain, age, STAI_trait, pain_cat, cortisol_serum, cortisol_saliva, mindfulness, weight, IQ, household_income) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) + 
+  geom_histogram(bins = 20) + 
+  facet_wrap(~ variable, scales = "free")
+
+#numerical summaries - measures of center 
+## Mean 
+df %>%
+  summarise(across(where(is.numeric), ~ mean(.x, na.rm = TRUE)))
+## Median 
+df %>%
+  summarise(across(where(is.numeric), ~ median(.x, na.rm = TRUE)))
+
+#numerical summaries - measures of variability 
+## Standard deviation 
+df %>%
+  summarise(across(where(is.numeric), ~ sd(.x, na.rm = TRUE)))
+
+## Variance 
+df %>%
+  summarise(across(where(is.numeric), ~ var(.x, na.rm = TRUE)))
+
+#checking value ranges (min, max) for coding errors
+summary(df)
 
 ```
 
@@ -76,116 +117,181 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
-```{r}
+```{r correcting-errors}
+new_df <- df %>%
+  mutate(sex = dplyr::recode(sex, "woman" = "female")) %>%
+# excluding impossible values: pain > 10 and mindfulness > 6
+  filter(pain <= 10, mindfulness <= 6) 
 
+# visualizing new_df
+ggplot(new_df, aes(x = sex)) + 
+  geom_bar()
 ```
+
+Two observations were excluded because they contained values outside the specified measurement ranges for pain and/or mindfulness.
+
 
 ### Model diagnostics
 #### Build the more complex model
 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
-```{r}
+```{r complex-model}
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum + cortisol_saliva, data = new_df)
 
+summary(complex_model)
 ```
 
 #### Checking for influential outliers
 
 Check for outlier values in the model.
 
-```{r}
-
+```{r complex-model-outliers}
+plot(complex_model, which = 4)
+cooks <- cooks.distance(complex_model)
+sort(cooks, decreasing = TRUE)[1:5]
 ```
 
 #### Checking assumptions
 
 Check the normality assumption.
 
-```{r}
-
+```{r complex-model-normality}
+plot(complex_model, which = 2)
+shapiro.test(residuals(complex_model))
 ```
+The Q-Q plot showed the standardized residuals following the diagonal line closely, with only minor deviations at the tails, and the Shapiro-Wilk test was not significant (W = 0.994, p = .788). The normality assumption was therefore met.
 
 Check the linearity assumption.
 
-```{r}
-
+```{r complex-model-linearity}
+plot(complex_model, 1)
 ```
+
+The Residuals vs. Fitted plot showed no clear curvature: the smoothing line stayed close to the horizontal zero line (apart from a slight bend at the extreme ends, where there are very few observations). The linearity assumption was therefore met.
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
-```{r}
-
+```{r complex-model-homoscedasticty}
+plot(complex_model, which = 3)             
+ncvTest(complex_model)      
 ```
+The Scale-Location plot showed a roughly horizontal trend line without a funnel shape, and the non-constant variance test was not significant (χ²(1) = 0.98, p = .322). The homoscedasticity assumption was therefore met.
 
 Check the multicollinearity assumption.
 
-(VIF above 5), or a VIF threshold of 3 is recommended in this paper: http://onlinelibrary.wiley.com/doi/10.1111/j.2041-210X.2009.00001.x/full
+```{r complex-model-VIF}
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum + cortisol_saliva, data = new_df)
 
-Some info about VIF: 
-https://statisticalhorizons.com/multicollinearity
-http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
-
-```{r}
+vif(complex_model)
 
 ```
+Based on the VIF values, there is strong multicollinearity between cortisol_serum (VIF = 6.02) and cortisol_saliva (VIF = 6.59); both exceed the threshold of 5 (and the recommended threshold of 3). The two variables measure the same cortisol level from two different sources, so they are highly correlated. Since serum cortisol is regarded in medical research as the more reliable indicator of stress, I kept cortisol_serum and removed cortisol_saliva from the model. All other predictors had VIF values below 3.
 
 ### Making decision based on model diagnostics
 
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
-```{r}
-
+```{r new-complex-model}
+new_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum, data = new_df)
 ```
+Based on the VIF results, cortisol_saliva was removed from the model, and the updated model includes age, sex, STAI_trait, pain_cat, mindfulness and cortisol_serum as predictors. The updated model is checked below.
 
 #### Checking outliers of the updated model
 
-```{r}
-
+```{r new-complex-model-outliers}
+plot(new_complex_model, which = 4)
+cooks <- cooks.distance(new_complex_model)
+sort(cooks, decreasing = TRUE)[1:5]
 ```
+In the updated model, the largest Cook's distance values were 0.071 and 0.070 (observations 80 and 109) and 0.066 (observation 105), far below the commonly used cutoff of 1. Although a few observations exceeded the more conservative 4/n rule of thumb (4/158 ≈ 0.025), none of them stood out markedly from the rest, so no observations were excluded.
 
 #### Checking assumptions of the updated model
 
 Normality assumption
 
-```{r}
-
+```{r new-complex-model-normality}
+plot(new_complex_model, which = 2)
+shapiro.test(residuals(new_complex_model))
 ```
+The Q-Q plot showed the standardized residuals following the diagonal line closely, with only minor deviations at the tails, and the Shapiro-Wilk test was not significant (W = 0.993, p = .612). The normality assumption was therefore met.
 
 Linearity assumption
 
-```{r}
-
+```{r new-complex-model-linearity}
+plot(new_complex_model, 1)
 ```
+The Residuals vs. Fitted plot showed no strong curvature: the smoothing line stayed close to the horizontal zero line, with only a slight bend at the extreme ends where there are few observations. The linearity assumption was therefore met.
 
 Homoscedasticty assumption (homogeneity of variance)
 
-```{r}
-
+```{r new-complex-model-homoscedasticty}
+plot(new_complex_model, which = 3)          
+ncvTest(new_complex_model)      
 ```
-
+The Scale-Location plot showed a roughly horizontal trend line without a funnel shape, and the non-constant variance test was not significant (χ²(1) = 1.02, p = .313). The homoscedasticity assumption was therefore met.
 Multicollinearity assumption
 
-```{r}
-
+```{r new-complex-model-vif}
+vif(new_complex_model)
 ```
+All VIF values in the updated model were below 3 (the highest was 1.87 for STAI_trait), so there is no excess multicollinearity.
 
 ## Model comparison
 
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
-```{r}
+```{r model-comparison}
+simple_model <- lm(pain ~ age + sex, data = new_df)
 
+glance(simple_model) %>%
+  select(adj.r.squared, statistic, df, df.residual, p.value)
+
+coef_table_simple <- tidy(simple_model, conf.int = TRUE) %>%
+  mutate(beta = lm.beta(simple_model)$standardized.coefficients) %>%
+  select(term, B = estimate, CI_low = conf.low, CI_high = conf.high,
+         beta, p = p.value)
+
+print(coef_table_simple)
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
-```{r}
+```{r new-complex-model-results}
+new_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness +
+                      cortisol_serum, data = new_df)
+glance(new_complex_model) %>%
+  select(adj.r.squared, statistic, df, df.residual, p.value)
 
+coef_table_complex <- tidy(new_complex_model, conf.int = TRUE) %>%
+  mutate(beta = lm.beta(new_complex_model)$standardized.coefficients) %>%
+  select(term, B = estimate, CI_low = conf.low, CI_high = conf.high,
+         beta, p = p.value)
+
+print(coef_table_complex)
 ```
+
+**Regression equation of the more complex model:**
+
+`pain = 1.94 - 0.034 * age + 0.316 * sex_male - 0.013 * STAI_trait + 0.083 * pain_cat - 0.136 * mindfulness + 0.543 * cortisol_serum`
+
+where sex_male = 1 for males and 0 for females.
 
 Compare the two models.
 
-```{r}
-
+```{r model-comparison-updated}
+anova(simple_model, new_complex_model)
+AIC(simple_model, new_complex_model)
 ```
 
+The simpler model (age and sex) was significant, F(2, 155) = 6.78, p = .002, and explained a small proportion of the variance (adj. R² = 0.069). The more complex model was also significant, F(6, 151) = 12.9, p < .001, with a considerably higher adjusted R² (0.312). The complex model fit significantly better than the simple model, F(4, 151) = 14.70, p < .001, and its AIC was lower (528.53 vs. 572.48).
+
+# Discussion 
+The simpler model, containing only age and sex, explained about 6.9% of the variance in postoperative pain (adj. R² = 0.069). Adding STAI trait anxiety, pain catastrophizing, mindfulness and serum cortisol raised this to about 31.2% (adj. R² = 0.312). The nested-model F-test showed that the complex model fit the data significantly better, F(4, 151) = 14.70, p < .001, and its AIC was lower by about 44 points (528.53 vs. 572.48), which is far more than the commonly used difference of 2. Substantial new information was therefore gained by including the psychological and hormonal measures.
+
+In the complex model, two predictors were significant: pain catastrophizing (B = 0.083, 95% CI [0.027, 0.140], p = .004) and serum cortisol (B = 0.543, 95% CI [0.297, 0.790], p < .001). Higher pain catastrophizing and higher serum cortisol were both associated with more pain. Serum cortisol had the largest standardized coefficient (β = 0.357), followed by pain catastrophizing (β = 0.257). Age, sex, trait anxiety and mindfulness were not significant predictors once the other variables were included. Notably, age was a significant negative predictor in the simple model (B = -0.085, p < .001) but not in the complex model (p = .151), so its effect on pain is largely shared with the added variables.
+
+Overall, including pain catastrophizing and cortisol in the model clearly improved our understanding of postoperative pain compared to demographic variables alone.

@@ -1,6 +1,6 @@
 ---
 title: 'Assignment 2: Data visualization'
-author: "Tamas Nagy"
+author: "Szuhai Virág"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -30,7 +30,24 @@ The 2020-09-22 TidyTueday datasets are about climbing expeditions. From the thre
 -   The bars are ordered by the sum of all expeditions (use `fct_reorder()`).
 -   The bar colors use the viridis palette and light theme.
 
-```{r}
+```{r climbing-expeditions}
+expeditions <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-09-22/expeditions.csv")
+
+expeditions %>% 
+  mutate(peak_name = fct_lump_n(peak_name, n = 15)) %>% 
+  filter(peak_name != "Other") %>% 
+  mutate(peak_name = fct_reorder(peak_name, peak_name, .fun = length)) %>%
+  ggplot(aes(y = peak_name, fill = season)) + 
+  geom_bar() + 
+  scale_fill_viridis_d() + 
+  theme_light() + 
+  theme(legend.position = "bottom") +
+  labs(
+    title = "The 15 most popular peaks stacked by season of expedition",
+    x = "Number of expeditions",
+    y = NULL,
+    fill = "season"
+  )
 
 ```
 
@@ -44,8 +61,26 @@ Notes:
 -   To make the x axis breaks pretty, use `scales::pretty_breaks()`, to make the y axis labels comma formatted, use `scales::comma_format()`.
 -   The line size is 1.2, the colors are from the brewer "Dark2" palette. The theme is set to minimal.
 
-```{r}
+```{r phd-by-field}
+phd_by_field <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/refs/heads/main/data/2019/2019-02-19/phd_by_field.csv")
 
+glimpse(phd_by_field)
+
+phd_by_field %>%
+  group_by(broad_field, year) %>%
+  summarise(total = sum(n_phds, na.rm = TRUE), .groups = "drop") %>%
+ggplot(aes(x = year, y = total, color = broad_field)) +
+  geom_line(linewidth = 1.2) +
+  scale_x_continuous(breaks = scales::pretty_breaks()) +
+  scale_y_continuous(labels = scales::comma_format()) +
+  scale_color_brewer(palette = "Dark2") +
+  theme_minimal() +
+  labs(
+    title = "Number of awarded PhDs in the US by year",
+    x = NULL,
+    y = NULL,
+    color = "Broad field"
+  )
 ```
 
 ## Task 3: Commute in the US
@@ -58,6 +93,25 @@ Notes:
 -   Both axis scales are log transformed and the labels comma formatted, using `scales::comma_format()`
 -   The point size is 2, . The theme is set to light.
 
-```{r}
+```{r commute-in-the-us}
+commute <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/refs/heads/main/data/2019/2019-11-05/commute.csv")
+
+commute %>%
+  group_by(state, state_abb, state_region, mode) %>%
+  summarise(total = sum(n), .groups = "drop") %>%
+  pivot_wider(names_from = mode, values_from = total) %>%
+  ggplot(aes(x = Walk, y = Bike, color = state_region)) + 
+  geom_point(size = 2) + 
+  geom_text(aes(label = state_abb), color = "black") + 
+  scale_x_log10(labels = scales::comma_format()) + 
+  scale_y_log10(labels = scales::comma_format()) +
+  theme_light() + 
+  theme(legend.position = "right") + 
+  labs(
+    title = "The number of people walking vs. biking to work in each USA state",
+    x = "Number of ppl walking to work (log N)",
+    y = "Number of ppl biking to work (log N)" ,
+    color = "State region" 
+    )
 
 ```
