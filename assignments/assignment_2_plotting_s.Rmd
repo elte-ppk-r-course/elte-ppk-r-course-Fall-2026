@@ -1,6 +1,6 @@
 ---
 title: 'Assignment 2: Data visualization'
-author: "Tamas Nagy"
+author: "Szuhai Virág"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -49,7 +49,6 @@ expeditions %>%
     fill = "season"
   )
 
-view(expeditions)
 ```
 
 ## Task 2: PhDs awarded
