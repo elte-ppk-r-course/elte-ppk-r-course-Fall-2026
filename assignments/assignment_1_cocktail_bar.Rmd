@@ -17,6 +17,8 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(dplyr)
+library(stringr)
 ```
 
 # Background
@@ -33,6 +35,15 @@ Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You 
 
 ```{r}
 
+# read tsv file
+cocktails <- read.delim(
+  "https://raw.githubusercontent.com/nthun/cocktail-balance/master/cocktail_data.tsv",
+  header = TRUE,
+  sep = "\t",
+  stringsAsFactors = FALSE
+)
+# inspect
+str(cocktails)
 ```
 
 ## 2. Transform the data table and clean the ingredient variable!
@@ -40,6 +51,30 @@ Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You 
 The ingredients are currently in a single cell for each cocktail. It would be better to put them in separate rows. Also, the variable should be cleaned of all quantities (e.g. 1/2 oz, 2 dashes, etc.), and the indicator of alcohol content (e.g. 47.3% abv). You will need to use this cleaned table in later tasks.
 
 ```{r}
+
+# separate rows
+cocktails_clean <- cocktails %>%
+  separate_rows(ingredients, sep = "<br/>|<b4>|<br>|<b4/>") %>%
+  # remove abv
+  mutate(ingredients = str_remove_all(
+    ingredients,
+    "\\s*\\([^)]*%\\s*abv[^)]*\\)"   
+  )) %>%  
+  #remove everything else
+  mutate(ingredients = str_remove_all(
+    ingredients,
+    "^\\s*(\\d+\\s+)?\\d+(?:\\.\\d+)?(?:\\s*/\\s*\\d+)?\\s*(oz\\.?|dashes?|drops?|dash?|bsp?)\\s*"  
+  )) %>%
+
+  # Split 'or' ingridients
+  separate_rows(ingredients, sep = "\\s+or\\s+") %>%
+
+  # Correct ingredient name
+  mutate(ingredients = if_else(
+    str_trim(ingredients) == "simple",
+    "simple syrup",
+    str_trim(ingredients)
+  ))
 
 ```
 
@@ -49,6 +84,12 @@ Before opening the bar, you need to find a reliable supplier that has all the in
 
 ```{r}
 
+
+ingredients_list <- cocktails_clean %>%
+  distinct(ingredients) %>%
+  arrange(ingredients)
+
+nrow(ingredients_list)
 ```
 
 ## 4. Number of unique ingredients
@@ -57,6 +98,7 @@ How many different ingredients you will need?
 
 ```{r}
 
+nrow(ingredients_list)
 ```
 
 ## 5. What are the top 10 ingredients?
@@ -64,6 +106,11 @@ How many different ingredients you will need?
 What are the 10 most frequently used ingredients? If there are ties, you can list more than 10.
 
 ```{r}
+
+top10_ingredients <- cocktails_clean %>%
+  count(ingredients, sort = TRUE) %>%
+  filter(n >= nth(n, 10))
+top10_ingredients
 
 ```
 
@@ -73,6 +120,11 @@ Count the number of ingredients and filter all the cocktails that has that many.
 
 ```{r}
 
+cocktails_most_ingredients <- cocktails_clean %>%
+  count(name) %>%
+  filter(n == max(n))
+cocktails_most_ingredients
+
 ```
 
 ## 7. How many ingredients appear in only one cocktail (rare ingredient)?
@@ -81,18 +133,35 @@ Count all cocktails with only one ingredient, and
 
 ```{r}
 
+rare_ingredients <- cocktails_clean %>%
+  distinct(name, ingredients) %>%
+  count(ingredients) %>%
+  filter(n == 1)
+
+nrow(rare_ingredients)
 ```
 
 ## 8. Which cocktail has an ingredient that is only used in one cocktail?
 
 ```{r}
 
+rare_cocktails <- cocktails_clean %>%
+  semi_join(rare_ingredients, by = "ingredients") %>%
+  distinct(name)
+rare_cocktails
 ```
 
 ## 9. What are the cocktails without rare ingredients?
 
 ```{r}
-  
+
+cocktails_without_rare <- cocktails_clean %>%
+  anti_join(
+    rare_cocktails %>% distinct(name),
+    by = "name"
+  ) %>%
+  distinct(name)
+cocktails_without_rare
 ```
 
 ## 10. Create a cheat sheet for the bartender!
@@ -108,6 +177,16 @@ tribble(~name, ~Lime, ~`White rum`, ~`Cane sugar`, ~`Coca-cola`, ~Mint, ~Soda,
 ```
 
 ```{r}
+
+cocktail_cheatsheet <- table(
+  cocktails_clean$name,
+  cocktails_clean$ingredients
+)
+
+cocktail_cheatsheet[cocktail_cheatsheet > 0] <- "X"
+cocktail_cheatsheet[cocktail_cheatsheet == 0] <- ""
+
+cocktail_cheatsheet
 
 ```
 
