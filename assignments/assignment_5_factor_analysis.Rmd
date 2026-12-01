@@ -9,6 +9,13 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(psych)
+library(GPArotation)
+library(corrplot)
+library(dplyr)
+library(ggplot2)
+library(MVN)
+
 ```
 
 # Introduction
@@ -103,13 +110,31 @@ Talk about the limitations of your study and findings.
 Read the Animal Rights Scale (ARQ) dataset from the 'data/' folder. Pay attention to the extension.
 
 ```{r}
-
+data <- read.csv("/Users/ferenczboroka/Documents/phd/classes/third_semester/r_programming/elte-ppk-r-course-Fall-2026/data/assignment_5_dataset.csv")
 ```
 
 ## EDA
 
 ```{r}
+# View the dataset
+str(data)
 
+# Check variables
+names(data)
+head(data)
+
+# Count missing values
+colSums(is.na(data))
+
+# Select the 28 Animal Rights Scale items
+ars_items <- data[, paste0("ar", 1:28)]
+
+# Calculate descriptive statistics
+describe(ars_items)
+
+table(data$sex, useNA = "ifany")
+table(data$party, useNA = "ifany")
+table(data$liberal, useNA = "ifany")
 ```
 
 ## Data manipulation
@@ -119,7 +144,30 @@ Recode the sex and party variables as factor type variables with the following l
   * party: 1 - democrat, 2 - republican, 3 - other, 4 - none
 
 ```{r}
+# Recode sex factor
+data$sex <- factor(
+  data$sex,
+  levels = c(1, 2),
+  labels = c("male", "female")
+)
+# Recode party factor
+data$party <- factor(
+  data$party,
+  levels = c(1, 2, 3, 4),
+  labels = c("democrat", "republican", "other", "none")
+)
 
+# Check the results
+str(data$sex)
+str(data$party)
+
+table(data$sex, useNA = "ifany")
+table(data$party, useNA = "ifany")
+
+# Reversing certain items
+reverse_items <- c("ar16", "ar19", "ar21", "ar24", "ar28")
+
+data[reverse_items] <- 6 - data[reverse_items]
 ```
 
 # Creating a correlation matrix
@@ -127,13 +175,18 @@ Recode the sex and party variables as factor type variables with the following l
 __Note:__ Remember to only include the variables of the questionnaire that will be part of the factor analysis.
 
 ```{r}
+# Select only the ARS questionnaire items
+ars_items <- data[, paste0("ar", 1:28)]
 
-```
+# Calculate the correlation matrix
+cor_matrix <- cor(
+  ars_items,
+  use = "pairwise.complete.obs",
+  method = "pearson"
+)
 
-Create the correlation matrix.
-
-```{r}
-
+# Display the matrix
+round(cor_matrix, 2)
 ```
 
 ## Visualizing the correlation matrix
@@ -142,7 +195,20 @@ Create a visualization of the results of the correlation matrix.
 
 ```{r}
 
+
+corrplot(
+  cor_matrix,
+  method = "color",
+  type = "upper",
+  tl.cex = 0.6,
+  number.cex = 0.5,
+  addCoef.col = "darkgrey"
+)
 ```
+
+
+
+
 
 ## Test for factorability
 
@@ -150,17 +216,33 @@ Calculate the KMO score.
 
 ```{r}
 
+KMO(cor_matrix)
+
 ```
 
 ## Test for multivariate normality
 
 ```{r}
+# excluding NAs
+ars_complete <- na.omit(ars_items)
 
+# Checking how many participants remain
+nrow(ars_complete)
+
+# Run Mardia's test
+mardia_result <- mvn(
+  data = ars_complete,
+  mvn_test = "mardia"
+)
+
+mardia_result$multivariate_normality
 ```
 
 Test for skewness and kurtosis.
 
 ```{r}
+
+describe(ars_items)[, c("n", "mean", "sd", "skew", "kurtosis")]
 
 ```
 
@@ -169,6 +251,17 @@ Test for skewness and kurtosis.
 Create a scree plot to help the decision on how many factors to include.
 
 ```{r}
+# It saves the output to the script's path since there is a temporary problem with the graphical interface
+pdf("scree_plot.pdf", width = 8, height = 6)
+
+fa.parallel(
+  ars_items,
+  fa = "fa",
+  fm = "minres",
+  n.iter = 1000,
+  main = "Scree plot"
+)
+
 
 ```
 
@@ -177,31 +270,53 @@ Create a scree plot to help the decision on how many factors to include.
 Run the factor analysis with the chosen number of factors.
 
 ```{r}
+# Run efa
+efa_4 <- fa(
+  ars_items,
+  nfactors = 4,
+  rotate = "oblimin",
+  fm = "minres"
+)
 
+print(efa_4, sort = TRUE)
 ```
 
 Sort the communality scores in decreasing order.
 
 ```{r}
+# Create  table
+comm_table <- data.frame(
+  Name = names(efa_4$communality),
+  Communality = efa_4$communality
+)
 
+# Sort from highest to lowest
+comm_table <- comm_table[order(-comm_table$Communality), ]
+
+print(comm_table)
 ```
 
 Calculate the mean communality scores.
 
 ```{r}
 
+mean(efa_4$communality, na.rm = TRUE)
 ```
 
 Show the factor loadings for the chosen factor structure.
 
 ```{r}
-
+print(efa_4$loadings, cutoff = 0, sort = TRUE)
 ```
 
 Visualize the factor structure.
 
 ```{r}
-
+fa.diagram(
+  efa_4,
+  simple = FALSE,
+  main = "Three factor structure"
+)
 ```
 
 ## Run linear regression
@@ -210,17 +325,44 @@ Calculate the factor scores.
 
 ```{r}
 
+factor_scores <- as.data.frame(efa_4$scores)
+
+colnames(factor_scores) <- c("Factor1", "Factor2", "Factor3", "Factor4")
+data <- cbind(data, factor_scores)
 ```
 
 Bind factor scores to the original dataset.
 
 ```{r}
 
+factor_scores <- as.data.frame(efa_4$scores)
+
+data <- cbind(data, factor_scores)
+
 ```
 
-Run the logistic regression.
+Run the linear regression.
 
 ```{r}
 
+model <- lm(liberal ~ Factor1 + Factor2 + Factor3 + Factor4, data = data)
+summary(model)
 ```
 
+
+
+
+# Discussion
+
+### Items
+No items were exluded from the analysis, but a five items were reversed baeed on the meaning of the item.
+
+### Factor  adequacy
+The KMO factor adequacy was 0.88 which indicates  that it is suitable for factor analysis. All values were higher then 0.74.
+Both Mardia's kurtosis and skewness were violated. So MINRES and oblique oblimin rotation methods were selected.
+
+### Selecting the number of factors
+Parallel analysis was conducted using 1000 iterations and the results suggested to use four factors. The four-factor explained 41% of the total variance.
+
+## Linear regression predicting how liberal someone is
+The overal regression model was statistically significant. The model explained 11% of the variance how liberal a person is.
