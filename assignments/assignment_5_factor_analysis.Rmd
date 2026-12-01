@@ -9,6 +9,11 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(dplyr)
+library(readr)
+library(psych)
+library(here)
+library(corrplot)
 ```
 
 # Introduction
@@ -103,12 +108,20 @@ Talk about the limitations of your study and findings.
 Read the Animal Rights Scale (ARQ) dataset from the 'data/' folder. Pay attention to the extension.
 
 ```{r}
-
+here()
+file.exists(here("data", "assignment_5_dataset.csv"))
+assignment_5_dataset <- read_csv(here("data", "assignment_5_dataset.csv"))
 ```
 
 ## EDA
 
 ```{r}
+# Descriptive statistics for ARS items and being liberal
+
+ARS <- assignment_5_dataset %>%
+    select(ar1:ar28)
+describe(ARS)
+describe(assignment_5_dataset$liberal)
 
 ```
 
@@ -120,6 +133,20 @@ Recode the sex and party variables as factor type variables with the following l
 
 ```{r}
 
+assignment_5_dataset <- readr::read_csv(here::here("data", "assignment_5_dataset.csv"), show_col_types = FALSE)
+
+# Recoding
+assignment_5_dataset <- assignment_5_dataset %>%
+  mutate(sex = factor(sex, levels = c(1, 2), labels = c("male", "female")), party = factor(party, levels = c(1, 2, 3, 4), labels = c("democrat", "republican", "other", "none")))
+
+# Descriptive statistics for sex and party affiliation
+assignment_5_dataset %>%
+  count(sex) %>%
+  mutate(percentage = round(n / sum(n) * 100, 2))
+
+assignment_5_dataset %>%
+  count(party) %>%
+  mutate(percentage = round(n / sum(n) * 100, 2))
 ```
 
 # Creating a correlation matrix
@@ -127,13 +154,21 @@ Recode the sex and party variables as factor type variables with the following l
 __Note:__ Remember to only include the variables of the questionnaire that will be part of the factor analysis.
 
 ```{r}
-
+# Create the correlation matrix 
+cor_matrix <- cor(ARS, use = "complete.obs")
+round(cor_matrix, 2)
 ```
+The correlation matrix indicates that most ARS items are positively correlated, suggesting that they share some common underlying variance. The strong correlation between ar5 and ar13 (r = .83), both of which concern wearing leather products suggests potential redundancy between these items and I therefore exclude ar13.
+Items ar16, ar19, ar21, ar24 and ar28 express more accepting attitudes towards animal use and displayed negative correlations with many of the other items. I excluded them from the analysis. Note: their negative correlations may indicate that they require reverse-coding rather than removal.
 
 Create the correlation matrix.
 
 ```{r}
-
+# Correlation matrix without excluded items
+ARS_reduced <- assignment_5_dataset %>%
+  select(ar1:ar28, -ar13, -ar16, -ar19, -ar21, -ar24, -ar28)
+cor_matrix <- cor(ARS_reduced, use = "complete.obs")
+round(cor_matrix, 2)
 ```
 
 ## Visualizing the correlation matrix
@@ -142,6 +177,10 @@ Create a visualization of the results of the correlation matrix.
 
 ```{r}
 
+corrplot(cor_matrix, method = "color", type = "upper", order = "hclust",
+  col = colorRampPalette(c("blue", "white", "red"))(200), tl.col = "black", tl.srt = 45,
+  tl.cex = 0.8, diag = FALSE)
+
 ```
 
 ## Test for factorability
@@ -149,20 +188,54 @@ Create a visualization of the results of the correlation matrix.
 Calculate the KMO score.
 
 ```{r}
-
+KMO(ARS_reduced)
 ```
+The overall KMO is 0.88, which indicates that the 22 items are highly suitable for EFA.
 
 ## Test for multivariate normality
 
 ```{r}
+# Multivariate Chi-Square Q-Q Plot
+
+# Keep complete cases for the calculation
+df <- na.omit(ARS_reduced)
+
+# Calculate squared Mahalanobis distances
+d2 <- mahalanobis(df, center = colMeans(df), cov = cov(df))
+n <- nrow(df)
+p <- ncol(df)
+
+# Create Q-Q plot
+qqplot(qchisq(ppoints(n), df = p), sort(d2),
+  main = paste("Chi-Square Q-Q Plot (df =", p, ")"),
+  xlab = "Theoretical Chi-Square Quantiles",
+  ylab = "Squared Mahalanobis Distance",
+  pch = 19,
+  col = "blue")
+abline(0, 1, col = "red", lwd = 2)
+
+# Inspect the largest distances
+head(sort(d2, decreasing = TRUE), 10)
+
+cutoff <- qchisq(0.001, df = 22, lower.tail = FALSE)
+
+sum(d2 > cutoff)
+which(d2 > cutoff)
 
 ```
+The multivariate chi-square Q-Q plot indicates deviations from multivariate normality
+The Mahalanobis distance analysis identified four potential multivariate outliers (cases 34, 35, 115, and 130), whose distances exceeded the chi-square critical value at the .001 significance level (df = 22). They are not excluded, as extreme response patterns do not necessarily indicate invalid observations.
+
 
 Test for skewness and kurtosis.
 
 ```{r}
 
+skew_kurt <- describe(ARS_reduced)
+skew_kurt[, c("n", "mean", "sd", "skew", "kurtosis")]
+
 ```
+Some items, particularly ar3, ar10, ar14 and ar26, show relatively higher positive skewness and kurtosis, indicating some departure from a normal distribution.These findings, together with the multivariate Q-Q plot, suggest that the data do not fully satisfy the assumption of multivariate normality. Therefore, minimum residual extraction was selected as a suitable estimation approach.
 
 ## Create scree plot
 
@@ -170,7 +243,10 @@ Create a scree plot to help the decision on how many factors to include.
 
 ```{r}
 
+fa.parallel(ARS_reduced, fa = "fa", fm = "minres", cor = "cor", n.iter = 100)
+
 ```
+The results suggest a two-factor solution, as two observed factors have eigenvalues exceeding those expected from random data. I retained two factors for the EFA.
 
 ## Run the factor analysis
 
@@ -178,11 +254,26 @@ Run the factor analysis with the chosen number of factors.
 
 ```{r}
 
+# Run EFA with two factors
+efa_result <- fa(ARS_reduced, nfactors = 2, fm = "minres", rotate = "oblimin", use = "complete")
+
+# Display factor loadings
+print(efa_result$loadings, cutoff = 0.30)
+
+# Display additional factor analysis results
+efa_result
+
 ```
+I use Minimum residual extraction to estimate the common factors. This method was selected because it does not rely on the same multivariate normality assumptions as maximum likelihood extraction. Oblimin rotation was applied because the dimensions of opposition toward animal use were expected to be related. The resulting factor correlation was .60, indicating a moderately strong positive relationship between the two factors.
+
+The factor loadings support a two factor solution. The first factor was interpreted as opposition to animal exploitation, while the second was interpreted as opposition to animal experimentation. However, some items show cross-loadings. In particular, ar12 and ar15 loaded on both factors, making their assignment less clear. Item ar25 did not reach the .30 loading threshold on either factor.
 
 Sort the communality scores in decreasing order.
 
 ```{r}
+
+communalities_sorted <- sort(efa_result$communality, decreasing = TRUE)
+communalities_sorted
 
 ```
 
@@ -190,17 +281,25 @@ Calculate the mean communality scores.
 
 ```{r}
 
+mean(efa_result$communality, na.rm = TRUE)
+
 ```
+The mean communality across the 22 items was 0.359, indicating that the two extracted factors explained, on average, approximately 35.9% of the variance in the items. This suggests a moderate level of shared variance accounted for by the two-factor solution.
 
 Show the factor loadings for the chosen factor structure.
 
 ```{r}
 
+print(efa_result$loadings, cutoff = 0.30)
+
 ```
+ar12 and ar15 load on both factors
 
 Visualize the factor structure.
 
 ```{r}
+
+fa.diagram(efa_result, simple = TRUE, cut = 0.30, main = "Exploratory Factor Analysis: Two-Factor Solution")
 
 ```
 
@@ -210,17 +309,41 @@ Calculate the factor scores.
 
 ```{r}
 
+# Calculate factor scores
+factor_scores <- as.data.frame(efa_result$scores)
+
+# Give the factors meaningful names
+names(factor_scores) <- c("animal_exploitation", "animal_experimentation")
+head(factor_scores)
+
 ```
 
 Bind factor scores to the original dataset.
 
 ```{r}
 
+assignment_5_dataset <- bind_cols(assignment_5_dataset, factor_scores)
+
 ```
 
-Run the logistic regression.
+Run the linear regression.
 
 ```{r}
 
+regression_model <- lm(liberal ~ animal_exploitation + animal_experimentation, data = assignment_5_dataset)
+
+summary(regression_model)
+
 ```
+The overall regression model is statistically significant, F(2, 147) = 4.01, p = .020, explaining approximately 5.2% of the variance in liberalism (R² = .052; adjusted R² = .039). Opposition to animal exploitation is statistically significant (b = 0.253, SE = 0.100, p = .013). In contrast, opposition to animal experimentation is not a statistically significant predictor (b = -0.080, SE = 0.101, p = .427). Among the two factors, opposition to animal exploitation is the only significant predictor in the model. However, the relatively low R² indicates that the model explains only a small proportion of the variation in liberalism.
+
+## Limitations
+
+Several limitations should be considered when interpreting the findings.
+
+First, the sample consisted of 154 participants, which is relatively small for an exploratory factor analysis involving 28 questionnaire items. Although the KMO value indicated good factorability, the factor structure may not be stable across different samples. 
+
+Second, the analysis involved excluding six items from the original Animal Rights Scale. The exclusion of items representing more accepting attitudes toward animal use may have narrowed the range of attitudes represented in the analysis. Consequently, the final factor structure may not fully capture the original construct of attitudes toward animal rights.
+
+Third, the average communality was approximately .359, indicating that the two extracted factors accounted for only a moderate proportion of the variance in the retained items. 
 
