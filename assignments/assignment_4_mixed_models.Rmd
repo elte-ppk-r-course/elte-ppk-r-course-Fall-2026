@@ -9,6 +9,10 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(haven)
+library(dplyr)
+library(lme4)
+library(performance)
 ```
 
 # Introduction
@@ -58,6 +62,9 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
+dataset_A <- read_sav("/Users/ferenczboroka/Documents/phd/classes/third_semester/r_programming/elte-ppk-r-course-Fall-2026/data/assignment_4_dataset_A.sav")
+
+dataset_B <- read_sav("/Users/ferenczboroka/Documents/phd/classes/third_semester/r_programming/elte-ppk-r-course-Fall-2026/data/assignment_4_dataset_B.sav")
 
 ```
 
@@ -67,6 +74,71 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
 
+# Inspecting
+str(dataset_A)
+str(dataset_B)
+summary(dataset_A)
+summary(dataset_B)
+
+# Removing metadata
+dataset_A <- dataset_A %>%
+  zap_labels() %>%
+  zap_formats() %>%
+  zap_label()
+dataset_B <- dataset_B %>%
+  zap_labels() %>%
+  zap_formats() %>%
+  zap_label()
+
+#Checking  missing values
+colSums(is.na(dataset_A))
+#Checking  missing values
+colSums(is.na(dataset_B))
+
+#Checking the sex variable
+table(dataset_A$sex)
+table(dataset_B$sex)
+
+
+
+#Checking ranges for scales
+valid_ranges <- list(
+  pain = c(0, 10),
+  STAI_trait = c(20, 80),
+  pain_cat = c(0, 52),
+  mindfulness = c(1, 6)
+)
+datasets <- list(
+  dataset_A_list = dataset_A,
+  dataset_B_list = dataset_B
+)
+
+for (dataset_name in names(datasets)) {
+
+  data <- datasets[[dataset_name]]
+
+  cat("\nChecking:", dataset_name, "\n")
+
+  for (variable in names(valid_ranges)) {
+
+    min_value <- valid_ranges[[variable]][1]
+    max_value <- valid_ranges[[variable]][2]
+
+    n_out <- sum(
+      data[[variable]] < min_value |
+      data[[variable]] > max_value,
+      na.rm = TRUE
+    )
+
+    if (n_out > 0) {
+      cat(variable, ":", n_out, "values outside the range.\n")
+    } else {
+      cat(variable, ": All values within range.\n")
+    }
+  }
+}
+
+
 ```
 
 ## Correct coding errors
@@ -74,6 +146,170 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+# Correcting 1 case withiin the sex variable
+dataset_A <- dataset_A %>%
+  mutate(sex = ifelse(sex == "Male", "male", sex))
+table(dataset_A$sex)
+
+
+datasets <- list(
+  dataset_A = dataset_A,
+  dataset_B = dataset_B
+)
+
+for (dataset_name in names(datasets)) {
+
+  data <- datasets[[dataset_name]]
+
+  if ("household_income" %in% names(data)) {
+
+    negative_income <- sum(data$household_income < 0, na.rm = TRUE)
+
+    data <- data %>%
+      mutate(
+        household_income = abs(household_income)
+      )
+
+    datasets[[dataset_name]] <- data
+
+    cat(
+      dataset_name, ":",
+      negative_income,
+      "negative household_income values corrected.\n"
+    )
+  }
+}
+
+#Update the original datasets
+dataset_A <- datasets$dataset_A
+dataset_B <- datasets$dataset_B
+
+#Convert categorical variables to factors
+dataset_A$sex <- as.factor(dataset_A$sex)
+dataset_A$hospital <- as.factor(dataset_A$hospital)
+
+dataset_B$sex <- as.factor(dataset_B$sex)
+dataset_B$hospital <- as.factor(dataset_B$hospital)
+```
+
+# Fit the linear mixed-effects model
+
+
+```{r}
+#Fit the model
+model_A <- lmer(
+  pain ~ age + sex + STAI_trait + pain_cat +
+    mindfulness + cortisol_serum + (1 | hospital),
+  data = dataset_A,
+  REML = TRUE
+)
+
+#Look at the results
+summary(model_A)
+
+
+#Calculate 95% confidence intervals
+confint(model_A, method = "Wald")
+
+
+
+# Calculate marginal and conditional R-squared
+r2_A <- r2_nakagawa(model_A)
+
+r2_A
+
+```
+# Predicting pain in dataset_B based on the model of dataset_A
+
+```{r}
+
+# Predict pain in Dataset B using fixed effects only
+predictions_B <- predict(
+  model_A,
+  newdata = dataset_B,
+  re.form = NA
+)
+
+# Add predictions to Dataset B
+dataset_B$predicted_pain <- predictions_B
+
+# Look at the first 20 predictions
+head(dataset_B[, c("pain", "predicted_pain")])
+
+
+# Residual sum of squares
+RSS <- sum((dataset_B$pain -
+            dataset_B$predicted_pain)^2)
+
+# Total sum of squares
+TSS <- sum((dataset_B$pain -
+            mean(dataset_B$pain))^2)
+
+# Calculate observed R-squared
+R2_B <- 1 - (RSS / TSS)
+
+#  results
+RSS
+TSS
+R2_B
+
+# Random intercept variance (hospital)
+var_hospital <- as.data.frame(VarCorr(model_A))$vcov[1]
+
+# Residual variance
+var_residual <- sigma(model_A)^2
+
+# Fixed effects variance
+var_fixed <- performance::r2_nakagawa(model_A)$R2_marginal
+
+
+
+# Variance of predictions based on fixed effects only
+fixed_predictions <- predict(model_A, re.form = NA)
+
+var_fixed <- var(fixed_predictions)
+
+# Create final variance components table
+variance_components <- data.frame(
+  Component = c(
+    "Fixed effects",
+    "Hospital random intercept",
+    "Residual"
+  ),
+  Variance = c(
+    var_fixed,
+    var_hospital,
+    var_residual
+  )
+)
+
+variance_components
 
 ```
 
+
+# Discussion
+## Preditction of pain using linear mixed model
+
+A linear mixed model was fitted to dataset A  to investigate the association between different variables and pain.
+
+### Outcome
+
+Age was negatively associated with pain. Mindfullnes also showed a negative association. Serum cortisol showed a positive association. The confidence interval for these did not include 0, while other variable's confidence interval did.
+### Model fit
+
+Comparing the models and discussion of these results
+Baed on the marginal R2 the fixed predictors explain 31.7% of the variance. while based on the conditional R2 we can see that fixed predictors with hospital level random effects explain aproximately 43.6% of the variance. So the hospital-level variance has additional explanatory contribution.
+
+### Predictions in dataset B
+
+Because Dataset B contained new hospitals, their random intercepts could not be estimated from the training data. So predictions were generated using only the fixed effects.
+The observed R2 of 0.35 on Dataset B indicates that the fixed-effects predictions explain approximately 35.0% of the observed variation in the separate dataset.
+This result suggests that the model retained a reasonable level of predictive performance when applied to patients from previously unseen hospitals.
+
+### Comparison with assingment three
+
+(I'm not sure if my output from assignment three is correct)
+In the other assignment, pain catastrophizing had a positive confidence interval that did not include zero, whereas its confidence interval in the mixed model included zero. Also, age and mindfulness had confidence intervals that included zero in assign.3 but did not include zero in the mixed model. Sex and STAI_trait had confidence intervals including zero in both analyses. The cortisol coefficients were similar in magnitude and both confidence intervals were positive.
+The mixed model also accounted for the clustering of observations within hospitals, unlike the ordinary linear regression model used in assign.3. This provides a more appropriate way to account for potential differences between hospitals.
+However, the comparison should be interpreted cautiously because of the sample size difference. 
