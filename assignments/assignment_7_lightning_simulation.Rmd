@@ -1,4 +1,4 @@
----
+  ---
 title: "Assignment 7: Lightning simulation"
 author: "Tamas Nagy"
 output: html_document
@@ -32,6 +32,59 @@ There is no dataset for this project. You have to simulate from scratch!
 ![Lightning](assignment_7_example/example_lightning.png)
 
 ```{r}
+library(tidyverse)
+library(gganimate)
 
-```
+set.seed(123)
 
+steps <- 500
+p_fork <- 0.01
+
+# main lightning path
+bolt <- tibble(
+  id = 0,
+  y = steps:1,
+  dx = sample(c(-1, 0, 1), steps, replace = TRUE),
+  x = cumsum(dx),
+  main = TRUE)
+
+# pick fork starting points
+fork_points <- bolt %>%
+  filter(rbinom(n(), 1, p_fork) == 1, y > 30) %>%
+  mutate(id = row_number())
+
+# simulate each fork without loops
+forks <- fork_points %>%
+  select(id, x0 = x, y0 = y) %>%
+  pmap_dfr(function(id, x0, y0) {
+    max_len <- min(140, y0 - 1)
+    len <- sample(20:max_len, 1)
+    side <- sample(c(-0.35, 0.35), 1)
+    dx <- sample(c(-1, 0, 1), len, replace = TRUE) + side
+    
+    tibble(
+      id = id,
+      y = (y0 - 1):(y0 - len),
+      x = x0 + cumsum(dx),
+      main = FALSE)})
+
+lightning <- bind_rows(
+  bolt %>% select(id, x, y, main),
+  forks)
+
+p <- ggplot(lightning, aes(x, y, group = id)) +
+  geom_path(aes(linewidth = main), color = "#3399ff", alpha = 0.45) +
+  geom_path(aes(linewidth = main), color = "white", alpha = 0.9) +
+  scale_linewidth_manual(values = c("TRUE" = 1.2, "FALSE" = 0.5), guide = "none") +
+  theme_void() +
+  theme(
+    plot.background = element_rect(fill = "black", color = NA),
+    panel.background = element_rect(fill = "black", color = NA))
+
+p
+
+anim <- p +
+  transition_reveal(-y) +
+  ease_aes("linear")
+
+animate(anim, nframes = 60, fps = 20, width = 500, height = 600, units = "px", renderer = gifski_renderer())
