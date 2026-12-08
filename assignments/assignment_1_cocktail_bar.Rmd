@@ -59,7 +59,10 @@ cocktails_clean
 Before opening the bar, you need to find a reliable supplier that has all the ingredients. You need to send a list of all possible ingredients you will need. They don't need the quantities (i.e. how many of these are needed), just the names of the ingredients.
 
 ```{r}
-
+cocktails_clean %>%
+  distinct(ingredients) %>%
+  arrange(ingredients) %>%
+  print(n = Inf)
 ```
 
 ## 4. Number of unique ingredients
