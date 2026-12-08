@@ -91,7 +91,10 @@ cocktails_clean %>%
 Count the number of ingredients and filter all the cocktails that has that many.
 
 ```{r}
-
+cocktails_clean %>%
+  count(name, sort = TRUE) %>%
+  slice_max(n, n = 1, with_ties = TRUE) %>%
+  print(n = Inf)
 ```
 
 ## 7. How many ingredients appear in only one cocktail (rare ingredient)?
@@ -99,13 +102,20 @@ Count the number of ingredients and filter all the cocktails that has that many.
 Count all cocktails with only one ingredient, and
 
 ```{r}
-
+cocktails_clean %>%
+  count(ingredients) %>%
+  filter(n == 1) %>%
+  count()
 ```
 
 ## 8. Which cocktail has an ingredient that is only used in one cocktail?
 
 ```{r}
-
+cocktails_clean %>%
+  add_count(ingredients) %>%
+  filter(n == 1) %>%
+  distinct(name) %>%
+  print(n = Inf)
 ```
 
 ## 9. What are the cocktails without rare ingredients?
