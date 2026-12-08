@@ -42,7 +42,16 @@ glimpse(cocktails)
 The ingredients are currently in a single cell for each cocktail. It would be better to put them in separate rows. Also, the variable should be cleaned of all quantities (e.g. 1/2 oz, 2 dashes, etc.), and the indicator of alcohol content (e.g. 47.3% abv). You will need to use this cleaned table in later tasks.
 
 ```{r}
+cocktails_clean <- cocktails %>%
+  separate_rows(ingredients, sep = "<br/>|<br>|<b4/>") %>%
+  mutate(
+    ingredients = str_remove(ingredients, "\\(.*\\)"),
+    ingredients = str_remove(ingredients, "^[0-9/. ]+"),
+    ingredients = str_remove(ingredients, "^(oz|dashes|dash|drops|drop|bsp) "),
+    ingredients = str_trim(ingredients)
+  )
 
+cocktails_clean
 ```
 
 ## 3. All ingredients in alphabetical order
