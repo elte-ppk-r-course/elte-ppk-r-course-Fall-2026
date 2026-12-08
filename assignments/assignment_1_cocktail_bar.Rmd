@@ -70,7 +70,9 @@ cocktails_clean %>%
 How many different ingredients you will need?
 
 ```{r}
-
+cocktails_clean %>%
+  distinct(ingredients) %>%
+  count()
 ```
 
 ## 5. What are the top 10 ingredients?
@@ -78,7 +80,10 @@ How many different ingredients you will need?
 What are the 10 most frequently used ingredients? If there are ties, you can list more than 10.
 
 ```{r}
-
+cocktails_clean %>%
+  count(ingredients, sort = TRUE) %>%
+  slice_max(n, n = 10, with_ties = TRUE) %>%
+  print(n = Inf)
 ```
 
 ## 6. Which cocktail(s) has/have the most ingredients?
