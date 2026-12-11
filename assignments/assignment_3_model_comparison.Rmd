@@ -58,8 +58,19 @@ In your discussion of the findings, briefly interpret the results of the above a
 
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
-```{r}
+```{r message=FALSE, warning=FALSE}
+# Setup
+library(tidyverse)
+library(readxl)
+library(here)
+library(car)
+library(lmtest)
+library(lm.beta)
+library(broom)
+library(knitr)
 
+# Read dataset
+pain_data <- read_excel(here("data/assignment_3_dataset.xlsx"))
 ```
 
 ## Data and model diagnostics 
@@ -69,15 +80,45 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+# Overview of the dataset
+glimpse(pain_data)
 
+# Descriptives
+summary(pain_data)
+
+# Check categorical variable
+pain_data %>%
+  count(sex)
+
+# Visualize
+pain_data %>%
+  select(where(is.numeric)) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 20) +
+  facet_wrap(~ variable, scales = "free")
 ```
 
 #### Correct coding errors
 
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
-```{r}
+Coding errors are: impossible pain value (50), impossible mindfulness value (6.220), sex value (one woman instead of female). I recoded woman to female, and excluded the rows with impossible pain and mindfulness values.
 
+```{r}
+# Check rows with coding errors
+pain_data %>%
+  filter(pain > 10 | mindfulness > 6 | sex == "woman")
+
+# Fix coding errors
+pain_data_clean <- pain_data %>%
+  mutate(sex = if_else(sex == "woman", "female", sex)) %>%
+  filter(pain <= 10, mindfulness <= 6)
+
+# Verify the cleaned dataset
+summary(pain_data_clean)
+pain_data_clean %>%
+  count(sex)
 ```
 
 ### Model diagnostics
@@ -86,7 +127,10 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + cortisol_serum + cortisol_saliva + mindfulness,
+                    data = pain_data_clean)
 
+summary(complex_model)
 ```
 
 #### Checking for influential outliers
@@ -94,28 +138,45 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
+plot(complex_model, which = 4)
+plot(complex_model, which = 5)
 
+# Check which rows are above the 4/N rule of thumb
+cooks_d <- cooks.distance(complex_model)
+which(cooks_d > 4 / nrow(pain_data_clean))
+max(cooks_d)
 ```
+While 12 cases are above the 4/N threshold, the highest Cook's distance is only 0.063, which is below 1. None of the cases are truly influential, so I kept all 158 cases.
 
 #### Checking assumptions
 
 Check the normality assumption.
 
 ```{r}
+plot(complex_model, which = 2)
+hist(residuals(complex_model), breaks = 20)
 
+shapiro.test(residuals(complex_model))
 ```
+The Q-Q plot and histogram show that the residuals follow a normal distribution. The Shapiro-Wilk test also confirms this (W = 0.994, p = 0.788), so the normality assumption is met.
 
 Check the linearity assumption.
 
 ```{r}
+plot(complex_model, which = 1)
 
+residualPlots(complex_model)
 ```
+The residuals vs. fitted plot shows no strong curved pattern, and none of the curvature tests are significant (all p > 0.05, Tukey test p = 0.100), so the linearity assumption is met.
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
+plot(complex_model, which = 3)
 
+bptest(complex_model)
 ```
+The scale-location plot shows a relatively even spread of residuals with a mostly horizontal line, and the Breusch-Pagan test is not significant (BP = 6.76, df = 7, p = 0.454), so the homoscedasticity assumption is met.
 
 Check the multicollinearity assumption.
 
@@ -126,8 +187,9 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
-
+vif(complex_model)
 ```
+The VIF values for cortisol_serum (6.02) and cortisol_saliva (6.59) exceed both the 3 and 5 thresholds, while all other predictors are below 2.1. This indicates multicollinearity between the two cortisol measures, so the assumption is not met.
 
 ### Making decision based on model diagnostics
 
