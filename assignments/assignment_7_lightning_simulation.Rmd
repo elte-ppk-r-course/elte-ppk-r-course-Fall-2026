@@ -9,6 +9,7 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(gganimate)
 ```
 
 
@@ -32,6 +33,56 @@ There is no dataset for this project. You have to simulate from scratch!
 ![Lightning](assignment_7_example/example_lightning.png)
 
 ```{r}
+set.seed(102)
 
+n_steps <- 500
+
+# Main bolt
+main_bolt <- tibble(
+  branch = "main",
+  step = 1:n_steps,
+  y = n_steps:1,
+  x = cumsum(rnorm(n_steps, sd = 1.5)),
+  fork = runif(n_steps) < 0.01
+)
+
+# Forks
+forks <- main_bolt %>%
+  filter(fork, step < n_steps) %>%
+  mutate(branch = paste0("fork_", row_number())) %>%
+  rowwise() %>%
+  mutate(len = sample(1:(n_steps - step), 1)) %>%
+  reframe(
+    branch = branch,
+    step = step:(step + len),
+    y = y:(y - len),
+    x = x + c(0, cumsum(rnorm(len, sd = 1.5)))
+  )
+
+# Combine main bolt and forks
+lightning <- main_bolt %>%
+  select(branch, step, x, y) %>%
+  bind_rows(forks)
+
+# Visualize
+lightning_plot <- lightning %>%
+  ggplot(aes(x = x, y = y, group = branch)) +
+  geom_path(color = "deepskyblue", linewidth = 2.5, alpha = 0.25) +
+  geom_path(color = "dodgerblue", linewidth = 1.2, alpha = 0.45) +
+  geom_path(color = "white", linewidth = 0.4) +
+  coord_cartesian(xlim = c(-200, 200)) +
+  theme_void() +
+  theme(
+    plot.background = element_rect(fill = "black", color = NA),
+    panel.background = element_rect(fill = "black", color = NA)
+  )
+
+lightning_plot
+
+# Animate
+lightning_animate <- lightning_plot +
+  transition_reveal(step)
+
+animate(lightning_animate, nframes = 60, fps = 30, end_pause = 15)
 ```
 

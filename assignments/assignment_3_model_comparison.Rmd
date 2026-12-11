@@ -58,8 +58,19 @@ In your discussion of the findings, briefly interpret the results of the above a
 
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
-```{r}
+```{r message=FALSE, warning=FALSE}
+# Setup
+library(tidyverse)
+library(readxl)
+library(here)
+library(car)
+library(lmtest)
+library(lm.beta)
+library(broom)
+library(knitr)
 
+# Read dataset
+pain_data <- read_excel(here("data/assignment_3_dataset.xlsx"))
 ```
 
 ## Data and model diagnostics 
@@ -69,15 +80,45 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+# Overview of the dataset
+glimpse(pain_data)
 
+# Descriptives
+summary(pain_data)
+
+# Check categorical variable
+pain_data %>%
+  count(sex)
+
+# Visualize
+pain_data %>%
+  select(where(is.numeric)) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 20) +
+  facet_wrap(~ variable, scales = "free")
 ```
 
 #### Correct coding errors
 
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
-```{r}
+Coding errors are: impossible pain value (50), impossible mindfulness value (6.220), sex value (one woman instead of female). I recoded woman to female, and excluded the rows with impossible pain and mindfulness values.
 
+```{r}
+# Check rows with coding errors
+pain_data %>%
+  filter(pain > 10 | mindfulness > 6 | sex == "woman")
+
+# Fix coding errors
+pain_data_clean <- pain_data %>%
+  mutate(sex = if_else(sex == "woman", "female", sex)) %>%
+  filter(pain <= 10, mindfulness <= 6)
+
+# Verify the cleaned dataset
+summary(pain_data_clean)
+pain_data_clean %>%
+  count(sex)
 ```
 
 ### Model diagnostics
@@ -86,7 +127,10 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + cortisol_serum + cortisol_saliva + mindfulness,
+                    data = pain_data_clean)
 
+summary(complex_model)
 ```
 
 #### Checking for influential outliers
@@ -94,28 +138,45 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
+plot(complex_model, which = 4)
+plot(complex_model, which = 5)
 
+# Check which rows are above the 4/N rule of thumb
+cooks_d <- cooks.distance(complex_model)
+which(cooks_d > 4 / nrow(pain_data_clean))
+max(cooks_d)
 ```
+While 12 cases are above the 4/N threshold, the highest Cook's distance is only 0.063, which is below 1. None of the cases are truly influential, so I kept all 158 cases.
 
 #### Checking assumptions
 
 Check the normality assumption.
 
 ```{r}
+plot(complex_model, which = 2)
+hist(residuals(complex_model), breaks = 20)
 
+shapiro.test(residuals(complex_model))
 ```
+The Q-Q plot and histogram show that the residuals follow a normal distribution. The Shapiro-Wilk test also confirms this (W = 0.994, p = 0.788), so the normality assumption is met.
 
 Check the linearity assumption.
 
 ```{r}
+plot(complex_model, which = 1)
 
+residualPlots(complex_model)
 ```
+The residuals vs. fitted plot shows no strong curved pattern, and none of the curvature tests are significant (all p > 0.05, Tukey test p = 0.100), so the linearity assumption is met.
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
+plot(complex_model, which = 3)
 
+bptest(complex_model)
 ```
+The scale-location plot shows a relatively even spread of residuals with a mostly horizontal line, and the Breusch-Pagan test is not significant (BP = 6.76, df = 7, p = 0.454), so the homoscedasticity assumption is met.
 
 Check the multicollinearity assumption.
 
@@ -126,66 +187,125 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
-
+vif(complex_model)
 ```
+The VIF values for cortisol_serum (6.02) and cortisol_saliva (6.59) exceed both the 3 and 5 thresholds, while all other predictors are below 2.1. This indicates multicollinearity between the two cortisol measures, so the assumption is not met.
 
 ### Making decision based on model diagnostics
 
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
-```{r}
+Since cortisol_serum and cortisol_saliva both measure the same stress hormone and cause multicollinearity, I dropped cortisol_saliva from the model. Serum cortisol is generally considered a more reliable measure in medical research, and cortisol_saliva also had the higher VIF.
 
+```{r}
+complex_model_updated <- lm(pain ~ age + sex + STAI_trait + pain_cat + cortisol_serum + mindfulness,
+                            data = pain_data_clean)
+
+summary(complex_model_updated)
 ```
 
 #### Checking outliers of the updated model
 
 ```{r}
+plot(complex_model_updated, which = 4)
+plot(complex_model_updated, which = 5)
 
+cooks_d_updated <- cooks.distance(complex_model_updated)
+which(cooks_d_updated > 4 / nrow(pain_data_clean))
+max(cooks_d_updated)
 ```
+While 9 cases are above the 4/N threshold, the highest Cook's distance is only 0.071, which is below 1. None of the cases are truly influential, so I kept all 158 cases.
 
 #### Checking assumptions of the updated model
 
 Normality assumption
 
 ```{r}
+plot(complex_model_updated, which = 2)
+hist(residuals(complex_model_updated), breaks = 20)
 
+shapiro.test(residuals(complex_model_updated))
 ```
+The Q-Q plot and histogram show that the residuals follow a normal distribution. The Shapiro-Wilk test also confirms this (W = 0.993, p = 0.612), so the normality assumption is met.
 
 Linearity assumption
 
 ```{r}
+plot(complex_model_updated, which = 1)
 
+residualPlots(complex_model_updated)
 ```
+The residuals vs. fitted plot shows no strong curved pattern, and none of the curvature tests are significant (all p > 0.05, Tukey test p = 0.087), so the linearity assumption is met.
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
+plot(complex_model_updated, which = 3)
 
+bptest(complex_model_updated)
 ```
+The scale-location plot shows a relatively even spread of residuals with a mostly horizontal line, and the Breusch-Pagan test is not significant (BP = 7.06, df = 6, p = 0.315), so the homoscedasticity assumption is met.
 
 Multicollinearity assumption
 
 ```{r}
-
+vif(complex_model_updated)
 ```
+All VIF values are now below 3 (ranging from 1.13 to 1.87), so the multicollinearity assumption is met.
 
 ## Model comparison
 
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+# Simple model
+simple_model <- lm(pain ~ age + sex, data = pain_data_clean)
 
+# Descriptives and AIC
+summary(simple_model)
+AIC(simple_model)
+
+# Coefficients
+simple_table <- broom::tidy(simple_model, conf.int = TRUE) %>%
+  mutate(Beta = as.numeric(lm.beta::lm.beta(simple_model)$standardized.coefficients)) %>%
+  select(Predictor = term, B = estimate, CI_low = conf.low, CI_high = conf.high, Beta, p = p.value)
+
+knitr::kable(simple_table, digits = 3)
 ```
+The simple model (including age and sex) is statistically significant and explains 6.9% of the variance in postoperative pain (adj. R² = 0.069, F(2, 155) = 6.78, p = 0.002, AIC = 572.48). Age is a significant negative predictor of pain (B = -0.084, 95% CI [-0.130, -0.039], Beta = -0.281, p < 0.001), while sex is not significant (B = 0.131, 95% CI [-0.328, 0.590], Beta = 0.044, p = 0.573).
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+# Final complex model
+complex_model_final <- lm(pain ~ age + sex + STAI_trait + pain_cat + cortisol_serum + mindfulness,
+                          data = pain_data_clean)
 
+# Descriptives and AIC
+summary(complex_model_final)
+AIC(complex_model_final)
+
+# Coefficients
+complex_table <- broom::tidy(complex_model_final, conf.int = TRUE) %>%
+  mutate(Beta = as.numeric(lm.beta::lm.beta(complex_model_final)$standardized.coefficients)) %>%
+  select(Predictor = term, B = estimate, CI_low = conf.low, CI_high = conf.high, Beta, p = p.value)
+
+knitr::kable(complex_table, digits = 3)
 ```
+The final complex model (excluding cortisol_saliva) is statistically significant and explains 31.2% of the variance in postoperative pain (adj. R² = 0.312, F(6, 151) = 12.85, p < 0.001, AIC = 528.53). Serum cortisol (B = 0.543, 95% CI [0.297, 0.790], Beta = 0.357, p < 0.001) and pain catastrophizing (B = 0.083, 95% CI [0.027, 0.140], Beta = 0.257, p = 0.004) are the only significant predictors, both positively related to pain. Age, sex, trait anxiety, and mindfulness are not statistically significant (all p > 0.05).
+
+Regression equation:
+
+pain = 1.945 - 0.034 * age + 0.316 * sex(male) - 0.013 * STAI_trait + 0.083 * pain_cat + 0.543 * cortisol_serum - 0.136 * mindfulness
 
 Compare the two models.
 
 ```{r}
-
+anova(simple_model, complex_model_final)
+AIC(simple_model, complex_model_final)
 ```
+The complex model explains way more variance in postoperative pain than the simple model (adj. R² = 0.312 vs. adj. R² = 0.069). It also has a much lower AIC (528.53 vs. 572.48), indicating a better model fit. The ANOVA comparison confirms that adding the psychological and cortisol predictors significantly improves the model (F(4, 151) = 14.70, p < 0.001).
+
+## Discussion
+Including the psychological and hormonal measures added value to predicting postoperative pain beyond age and sex. Compared to the simple model, the explained variance increased from 6.9% to 31.2% (adjusted R²), the AIC got lower by 44 points, and the model comparison was statistically significant. Within the final model, higher serum cortisol and higher pain catastrophizing were both linked to higher pain, with serum cortisol being the strongest predictor. In contrast, trait anxiety and mindfulness did not significantly predict pain, and age also lost its significance once these variables were added. But even with this improvement, nearly 69% of the variance in pain remained unexplained, suggesting that other factors may also play a major role.
 
