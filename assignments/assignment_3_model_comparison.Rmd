@@ -258,18 +258,54 @@ All VIF values are now below 3 (ranging from 1.13 to 1.87), so the multicollinea
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+# Simple model
+simple_model <- lm(pain ~ age + sex, data = pain_data_clean)
 
+# Descriptives and AIC
+summary(simple_model)
+AIC(simple_model)
+
+# Coefficients
+simple_table <- broom::tidy(simple_model, conf.int = TRUE) %>%
+  mutate(Beta = as.numeric(lm.beta::lm.beta(simple_model)$standardized.coefficients)) %>%
+  select(Predictor = term, B = estimate, CI_low = conf.low, CI_high = conf.high, Beta, p = p.value)
+
+knitr::kable(simple_table, digits = 3)
 ```
+The simple model (including age and sex) is statistically significant and explains 6.9% of the variance in postoperative pain (adj. R² = 0.069, F(2, 155) = 6.78, p = 0.002, AIC = 572.48). Age is a significant negative predictor of pain (B = -0.084, 95% CI [-0.130, -0.039], Beta = -0.281, p < 0.001), while sex is not significant (B = 0.131, 95% CI [-0.328, 0.590], Beta = 0.044, p = 0.573).
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+# Final complex model
+complex_model_final <- lm(pain ~ age + sex + STAI_trait + pain_cat + cortisol_serum + mindfulness,
+                          data = pain_data_clean)
 
+# Descriptives and AIC
+summary(complex_model_final)
+AIC(complex_model_final)
+
+# Coefficients
+complex_table <- broom::tidy(complex_model_final, conf.int = TRUE) %>%
+  mutate(Beta = as.numeric(lm.beta::lm.beta(complex_model_final)$standardized.coefficients)) %>%
+  select(Predictor = term, B = estimate, CI_low = conf.low, CI_high = conf.high, Beta, p = p.value)
+
+knitr::kable(complex_table, digits = 3)
 ```
+The final complex model (excluding cortisol_saliva) is statistically significant and explains 31.2% of the variance in postoperative pain (adj. R² = 0.312, F(6, 151) = 12.85, p < 0.001, AIC = 528.53). Serum cortisol (B = 0.543, 95% CI [0.297, 0.790], Beta = 0.357, p < 0.001) and pain catastrophizing (B = 0.083, 95% CI [0.027, 0.140], Beta = 0.257, p = 0.004) are the only significant predictors, both positively related to pain. Age, sex, trait anxiety, and mindfulness are not statistically significant (all p > 0.05).
+
+Regression equation:
+
+pain = 1.945 - 0.034 * age + 0.316 * sex(male) - 0.013 * STAI_trait + 0.083 * pain_cat + 0.543 * cortisol_serum - 0.136 * mindfulness
 
 Compare the two models.
 
 ```{r}
-
+anova(simple_model, complex_model_final)
+AIC(simple_model, complex_model_final)
 ```
+The complex model explains way more variance in postoperative pain than the simple model (adj. R² = 0.312 vs. adj. R² = 0.069). It also has a much lower AIC (528.53 vs. 572.48), indicating a better model fit. The ANOVA comparison confirms that adding the psychological and cortisol predictors significantly improves the model (F(4, 151) = 14.70, p < 0.001).
+
+## Discussion
+Including the psychological and hormonal measures added value to predicting postoperative pain beyond age and sex. Compared to the simple model, the explained variance increased from 6.9% to 31.2% (adjusted R²), the AIC got lower by 44 points, and the model comparison was statistically significant. Within the final model, higher serum cortisol and higher pain catastrophizing were both linked to higher pain, with serum cortisol being the strongest predictor. In contrast, trait anxiety and mindfulness did not significantly predict pain, and age also lost its significance once these variables were added. But even with this improvement, nearly 69% of the variance in pain remained unexplained, suggesting that other factors may also play a major role.
 
