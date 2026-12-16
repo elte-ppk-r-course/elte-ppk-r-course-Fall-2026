@@ -31,7 +31,25 @@ The 2020-09-22 TidyTueday datasets are about climbing expeditions. From the thre
 -   The bar colors use the viridis palette and light theme.
 
 ```{r}
+tuesdata <- tidytuesdayR::tt_load("2020-09-22")
+expeditions <- tuesdata$expeditions
 
+expeditions_top15 <- expeditions %>%
+  mutate(peak_name = fct_lump(peak_name, n = 15)) %>%
+  filter(peak_name != "Other") %>%
+  droplevels() %>%
+  count(peak_name, season) %>%
+  mutate(peak_name = fct_reorder(peak_name, n, .fun = sum))
+
+ggplot(expeditions_top15, aes(x = n, y = peak_name, fill = season)) +
+  geom_col() +
+  scale_fill_viridis_d() +
+  theme_light() +
+  theme(legend.position = "bottom") +
+  labs(
+    title = "The 15 most popular peaks stacked by season of expedition",
+    x = "Number of expeditions",
+    y = NULL)
 ```
 
 ## Task 2: PhDs awarded
@@ -45,7 +63,25 @@ Notes:
 -   The line size is 1.2, the colors are from the brewer "Dark2" palette. The theme is set to minimal.
 
 ```{r}
+tuesdata <- tidytuesdayR::tt_load("2019-02-19")
+phd_by_field <- tuesdata$phd_by_field
 
+phd_summary <- phd_by_field %>%
+  group_by(broad_field, year) %>%
+  summarize(total_phds = sum(n_phds, na.rm = TRUE), .groups = "drop")
+
+ggplot(phd_summary, aes(x = year, y = total_phds, color = broad_field)) +
+  geom_line(linewidth = 1.2) +
+  scale_x_continuous(breaks = scales::pretty_breaks()) +
+  scale_y_continuous(labels = scales::comma_format()) +
+  scale_color_brewer(palette = "Dark2") +
+  theme_minimal() +
+  labs(
+    title = "Number of awarded Ph.D.-s in the US by year",
+    x = NULL,
+    y = NULL,
+    color = "Broad field"
+  )
 ```
 
 ## Task 3: Commute in the US
@@ -59,5 +95,24 @@ Notes:
 -   The point size is 2, . The theme is set to light.
 
 ```{r}
+tuesdata <- tidytuesdayR::tt_load("2019-11-05")
+commute <- tuesdata$commute
 
+commute_summary <- commute %>%
+  group_by(state, state_abb, state_region, mode) %>%
+  summarize(total = sum(n, na.rm = TRUE), .groups = "drop") %>%
+  pivot_wider(names_from = mode, values_from = total)
+
+ggplot(commute_summary, aes(x = Walk, y = Bike, color = state_region)) +
+  geom_point(size = 2) +
+  geom_text(aes(label = state_abb), color = "black", check_overlap = TRUE) +
+  scale_x_log10(labels = scales::comma_format()) +
+  scale_y_log10(labels = scales::comma_format()) +
+  theme_light() +
+  labs(
+    title = "Title number of people walking vs. biking to work in each USA state",
+    x = "Number of ppl walking to work (log N)",
+    y = "Number of ppl biking to work (log N)",
+    color = "State region"
+  )
 ```
