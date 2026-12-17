@@ -4,6 +4,7 @@ author: "Tamas Nagy"
 output: html_document
 editor_options: 
   chunk_output_type: console
+
 ---
 
 # Skills needed to solve this assignment
@@ -32,7 +33,8 @@ Note: There are several different ways to solve these tasks, feel free to come u
 Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You can also find the codebook there.
 
 ```{r}
-
+url <- "https://raw.githubusercontent.com/nthun/cocktail-balance/master/cocktail_data.tsv"
+df <- read.delim(url, sep = "\t", header = TRUE, stringsAsFactors = FALSE)
 ```
 
 ## 2. Transform the data table and clean the ingredient variable!
@@ -40,7 +42,14 @@ Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You 
 The ingredients are currently in a single cell for each cocktail. It would be better to put them in separate rows. Also, the variable should be cleaned of all quantities (e.g. 1/2 oz, 2 dashes, etc.), and the indicator of alcohol content (e.g. 47.3% abv). You will need to use this cleaned table in later tasks.
 
 ```{r}
-
+cocktails_clean <- df %>%
+  separate_rows(ingredients, sep = "<br/>|<br>|<b4/>") %>%
+  mutate(
+    ingredients =  str_remove(ingredients, "\\s*\\([^)]*%\\s*abv\\)"),
+    ingredients = str_remove(ingredients, "^\\S+\\s+\\S+\\s*"),
+    ingredients = str_remove(ingredients, "oz"),
+    ingredients = str_remove(ingredients, "1/2"),
+    ingredients = str_trim(ingredients))
 ```
 
 ## 3. All ingredients in alphabetical order
@@ -48,7 +57,9 @@ The ingredients are currently in a single cell for each cocktail. It would be be
 Before opening the bar, you need to find a reliable supplier that has all the ingredients. You need to send a list of all possible ingredients you will need. They don't need the quantities (i.e. how many of these are needed), just the names of the ingredients.
 
 ```{r}
-
+ingredients_list <- cocktails_clean %>%
+  distinct(ingredients) %>%
+  arrange(ingredients)
 ```
 
 ## 4. Number of unique ingredients
@@ -56,7 +67,8 @@ Before opening the bar, you need to find a reliable supplier that has all the in
 How many different ingredients you will need?
 
 ```{r}
-
+cocktails_clean %>%
+  summarise(n_unique_ingredients = n_distinct(ingredients))
 ```
 
 ## 5. What are the top 10 ingredients?
@@ -64,7 +76,9 @@ How many different ingredients you will need?
 What are the 10 most frequently used ingredients? If there are ties, you can list more than 10.
 
 ```{r}
-
+top_ingredients <- cocktails_clean %>%
+  count(ingredients, sort = TRUE) %>%
+  slice_max(order_by = n, n = 10, with_ties = TRUE)
 ```
 
 ## 6. Which cocktail(s) has/have the most ingredients?
@@ -72,7 +86,9 @@ What are the 10 most frequently used ingredients? If there are ties, you can lis
 Count the number of ingredients and filter all the cocktails that has that many.
 
 ```{r}
-
+cocktails_most_ingredients <- cocktails_clean %>%
+  count(name, sort = TRUE) %>%
+  filter(n == max(n))
 ```
 
 ## 7. How many ingredients appear in only one cocktail (rare ingredient)?
@@ -80,19 +96,34 @@ Count the number of ingredients and filter all the cocktails that has that many.
 Count all cocktails with only one ingredient, and
 
 ```{r}
+rare_ingredients <- cocktails_clean %>%
+  distinct(name, ingredients) %>%
+  group_by(ingredients) %>%
+  filter(n_distinct(name) == 1) %>%
+  ungroup()
 
+nrow(rare_ingredients)
 ```
 
 ## 8. Which cocktail has an ingredient that is only used in one cocktail?
 
 ```{r}
+cocktails_rare <- cocktails_clean %>%
+  distinct(name, ingredients) %>%
+  group_by(ingredients) %>%
+  filter(n_distinct(name) == 1) %>%
+  ungroup() %>%
+  distinct(name)
 
+cocktails_rare
 ```
 
 ## 9. What are the cocktails without rare ingredients?
 
 ```{r}
-  
+cocktails_without_rare <- cocktails_clean %>%
+  distinct(name) %>%
+  anti_join(cocktails_rare, by = "name")  
 ```
 
 ## 10. Create a cheat sheet for the bartender!
@@ -108,7 +139,17 @@ tribble(~name, ~Lime, ~`White rum`, ~`Cane sugar`, ~`Coca-cola`, ~Mint, ~Soda,
 ```
 
 ```{r}
+cocktail_cheat_sheet <- cocktails_clean %>%
+  distinct(name, ingredients) %>%
+  mutate(present = "X") %>%
+  pivot_wider(
+    names_from = ingredients,
+    values_from = present,
+    values_fill = ""
+  ) %>%
+  relocate(name, sort(names(.)[-1]))
 
+cocktail_cheat_sheet
 ```
 
 
