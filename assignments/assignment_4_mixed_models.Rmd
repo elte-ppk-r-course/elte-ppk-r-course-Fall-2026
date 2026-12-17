@@ -58,7 +58,21 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
+library(haven)
+library(ggplot2)
+library(dplyr)
+library(modelsummary)
+library(performance)
+library(effectsize)
+library(lmerTest)
+library(lmer)
 
+data_a <- read_sav("/Users/szonja/Documents/ELTE/MA/1.félév/elte-ppk-r-course-Fall-2026/data/assignment_4_dataset_A.sav")
+
+date_b <- read_sav("/Users/szonja/Documents/ELTE/MA/1.félév/elte-ppk-r-course-Fall-2026/data/assignment_4_dataset_B.sav")
+
+head(data_a)
+head(date_b)
 ```
 
 ## Exploratory data analysis
