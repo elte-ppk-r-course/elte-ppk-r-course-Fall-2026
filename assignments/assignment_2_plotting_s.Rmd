@@ -17,9 +17,8 @@ You will have to create 3 plots based on the datasets and instructions detailed 
 -   Data visuzlization (ggplot2)
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = FALSE)
+knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
-library(tidytuesdayR)
 ```
 
 ## Task 1: Climbing expeditions
@@ -31,7 +30,28 @@ The 2020-09-22 TidyTueday datasets are about climbing expeditions. From the thre
 -   The bar colors use the viridis palette and light theme.
 
 ```{r}
+# adat beolvasasa (2020-09-22 TidyTuesday)
+exp_df <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2020/2020-09-22/expeditions.csv")
 
+# top 15 csúcs
+top_peaks <- exp_df %>%
+  mutate(peak = fct_lump(peak_name, n = 15)) %>%
+  filter(peak != "Other") %>%
+  count(peak, season)
+
+# sorrend a teljes expedicioszam alapjan
+top_peaks$peak <- fct_reorder(top_peaks$peak, top_peaks$n, .fun = sum)
+
+ggplot(top_peaks, aes(n, peak, fill = season)) +
+  geom_col() +
+  scale_fill_viridis_d() +
+  theme_light() +
+  labs(
+    title = "The 15 most popular peaks stacked by season of expedition",
+    x = "Number of expeditions",
+    y = "",
+    fill = "season"
+  )
 ```
 
 ## Task 2: PhDs awarded
@@ -45,7 +65,26 @@ Notes:
 -   The line size is 1.2, the colors are from the brewer "Dark2" palette. The theme is set to minimal.
 
 ```{r}
+# phd adatok beolvasasa (2019-02-19 TidyTuesday)
+phd_df <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2019/2019-02-19/phd_by_field.csv")
 
+# osszesites ev es broad_field szerint
+phd_sum <- phd_df %>%
+  group_by(year, broad_field) %>%
+  summarise(total_phd = sum(n_phds, na.rm = TRUE))
+
+ggplot(phd_sum, aes(year, total_phd, color = broad_field)) +
+  geom_line(linewidth = 1.2) +
+  scale_x_continuous(breaks = scales::pretty_breaks()) +
+  scale_y_continuous(labels = scales::comma_format()) +
+  scale_color_brewer(palette = "Dark2") +
+  theme_minimal() +
+  labs(
+    title = "Number of awarded Ph.D.-s in the US by year",
+    x = "",
+    y = "",
+    color = "Broad field"
+  )
 ```
 
 ## Task 3: Commute in the US
@@ -59,5 +98,25 @@ Notes:
 -   The point size is 2, . The theme is set to light.
 
 ```{r}
+# ingazas adatok (2019-11-05 TidyTuesday)
+commute_df <- read_csv("https://raw.githubusercontent.com/rfordatascience/tidytuesday/master/data/2019/2019-11-05/commute.csv")
 
+# osszesites allam es regiok szerint, atalakitas a Walk/Bike oszlopokra
+commute_state <- commute_df %>%
+  group_by(state_abb, state_region, mode) %>%
+  summarise(n = sum(n, na.rm = TRUE)) %>%
+  pivot_wider(names_from = mode, values_from = n)
+
+ggplot(commute_state, aes(Walk, Bike, color = state_region)) +
+  geom_point(size = 2) +
+  geom_text(aes(label = state_abb), vjust = -0.6, size = 3) +
+  scale_x_log10(labels = scales::comma_format()) +
+  scale_y_log10(labels = scales::comma_format()) +
+  theme_light() +
+  labs(
+    title = "number of people walking vs. biking to work in each USA state",
+    x = "number of people walking to work (log N)",
+    y = "number of people biking to work (log N)",
+    color = "state region"
+  )
 ```

@@ -59,7 +59,13 @@ In your discussion of the findings, briefly interpret the results of the above a
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
 ```{r}
+library(tidyverse)
+library(readxl) # ha .xlsx a fajl kiterjesztese
 
+# ha .xlsx a fajl (ha .csv, akkor read_csv kell!)
+
+ 
+pain_df <- read_excel("../data/assignment_3_dataset.xlsx")
 ```
 
 ## Data and model diagnostics 
@@ -69,7 +75,11 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+glimpse(pain_df)
+summary(pain_df)
 
+# szoveges oszlopok ertekei (pl. sex)
+table(pain_df$sex)
 ```
 
 #### Correct coding errors
@@ -77,7 +87,20 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+# a gyanus sorok
+pain_df[pain_df$pain > 10 | pain_df$sex == "woman" | pain_df$mindfulness > 6, c("ID", "pain", "sex", "mindfulness")]
 
+pain_clean <- pain_df
+
+# woman -> female 
+pain_clean$sex[pain_clean$sex == "woman"] <- "female"
+
+# pain > 10 es mindfulness > 6 -> NA (mert kivul esik a skalan)
+pain_clean$pain[pain_clean$pain > 10] <- NA
+pain_clean$mindfulness[pain_clean$mindfulness > 6] <- NA
+
+table(pain_clean$sex)
+summary(pain_clean[, c("pain", "mindfulness")])
 ```
 
 ### Model diagnostics
@@ -86,7 +109,9 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
-
+# komplexebb modell (demografia + pszicho + kortizol)
+mod_full <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + cortisol_saliva, data = pain_clean)
+summary(mod_full)
 ```
 
 #### Checking for influential outliers
@@ -94,7 +119,10 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
-
+# Cook távolsag
+plot(mod_full, which = 4)
+cd <- cooks.distance(mod_full)
+which(cd > 4 / nrow(pain_clean))
 ```
 
 #### Checking assumptions
@@ -102,19 +130,24 @@ Check for outlier values in the model.
 Check the normality assumption.
 
 ```{r}
-
+# Q-Q abra es hisztogram a reziduumokra
+plot(mod_full, which = 2)
+hist(residuals(mod_full), main = "Reziduumok eloszlasa", xlab = "Reziduumok")
+shapiro.test(residuals(mod_full))
 ```
 
 Check the linearity assumption.
 
 ```{r}
-
+# reziduumok vs illesztett ertekek
+plot(mod_full, which = 1)
 ```
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
-
+# scale-location abra
+plot(mod_full, which = 3)
 ```
 
 Check the multicollinearity assumption.
@@ -126,7 +159,8 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
-
+# korrelacio a numerikus valtozok kozott
+cor(pain_clean[, c("age", "STAI_trait", "pain_cat", "mindfulness", "cortisol_serum", "cortisol_saliva")], use = "complete.obs")
 ```
 
 ### Making decision based on model diagnostics
@@ -134,13 +168,20 @@ http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
-
+# a cortisol_serum es cortisol_saliva kozott 0.91 a korrelacio,
+# ezert kiveszem a nyal kortizolt, a szerum marad (ez megbizhatobb)
+mod_updated <- lm(
+  pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum,
+  data = pain_clean
+)
+summary(mod_updated)
 ```
 
 #### Checking outliers of the updated model
 
 ```{r}
-
+plot(mod_updated, which = 4)
+max(cooks.distance(mod_updated))
 ```
 
 #### Checking assumptions of the updated model
@@ -148,25 +189,27 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 Normality assumption
 
 ```{r}
-
+plot(mod_updated, which = 2)
+shapiro.test(residuals(mod_updated))
 ```
 
 Linearity assumption
 
 ```{r}
-
+plot(mod_updated, which = 1)
 ```
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
-
+plot(mod_updated, which = 3)
 ```
 
 Multicollinearity assumption
 
 ```{r}
-
+# car csomag hianyaban korrelacioval nezem a vegso modell valtozoit
+cor(pain_clean[, c("age", "STAI_trait", "pain_cat", "mindfulness", "cortisol_serum")], use = "complete.obs")
 ```
 
 ## Model comparison
@@ -174,18 +217,40 @@ Multicollinearity assumption
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
-
+# mar nincs bent a cortisol_saliva, igy nincs nagyon magas korrelacio
+cor(pain_clean[, c("age", "STAI_trait", "pain_cat", "mindfulness", "cortisol_serum")], use = "complete.obs")
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+vars_needed <- c("pain", "age", "sex", "STAI_trait", "pain_cat", "mindfulness", "cortisol_serum")
+pain_nomiss <- pain_clean %>%
+  select(all_of(vars_needed)) %>%
+  drop_na()
 
+mod_simple <- lm(pain ~ age + sex, data = pain_nomiss)
+mod_complex <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum, data = pain_nomiss)
+
+summary(mod_simple)
+confint(mod_simple)
+
+summary(mod_complex)
+confint(mod_complex)
 ```
 
 Compare the two models.
 
 ```{r}
+# AIC ertekek
+AIC(mod_simple)
+AIC(mod_complex)
 
+# ANOVA osszehasonlitas
+anova(mod_simple, mod_complex)
 ```
+pain = 1.94 - 0.03 * age + 0.32 * sexmale - 0.01 * STAI_trait + 0.08 * pain_cat - 0.14 * mindfulness + 0.54 * cortisol_serum
 
+Discussion:
+
+The complex model fits better than the simple one with only age and sex (AIC 528.53 vs 572.48, ANOVA p < 0.001), mostly because of pain catastrophizing and serum cortisol. I removed saliva cortisol due to its high correlation with serum cortisol (about 0.91), corrected the three coding errors, and filtered missing values with `drop_na()` on the model variables so both models were compared on the same 158 observations. The model assumptions looked acceptable after the update.
