@@ -297,9 +297,9 @@ Compare the two models.
 modelsummary(list(simple_model, updated_complex_model), statistic=c("p"="p.value", "["="conf.low", "]"="conf.high"), estimate = "{estimate}{stars}[{conf.low}{conf.high}]")
 # table format with tsatistic report
 
-anova(simple_model, complex_model)
+anova(simple_model, updated_complex_model)
 
-# based on the anova test the complex model imrpoved the model`s fit significantly: F(5, 151)=12.614, p < 0.001. the first (simpler) model explains only a small amount of variance of pain`s variability (6.9%, adjusted R-squared =  0.069), the second (complex) model explains 31.2% variance of pain`s variability (adjusted R-squared = 0.312). for the complex model AIC = 530.8, for the simple model AIC = 575.1, smaller AIC values generally indicate better model.
+# based on the anova test the complex model imrpoved the model`s fit significantly: F(4, 152)=14.788, p < 0.001. the first (simpler) model explains only a small amount of variance of pain`s variability (6.9%, adjusted R-squared =  0.069), the second (complex) model explains 31.2% variance of pain`s variability (adjusted R-squared = 0.312). for the complex model AIC = 530.8, for the simple model AIC = 575.1, smaller AIC values generally indicate better model.
 
 # adding more predictors to the model explains higher variance of pain`s variability. in the complex model, cortisol serum and pain catastrofising were significant positive predictors of pain level - indicating that higer cortisol serum and higher pain catastrofizing scores are associated with higer pain level. the interpretation of the results is that people who tend to overcatastrifze their pain and experiences, and tend to stress a lot (higher cortisol level) can percive higher levels of pain. health psyhologist would be needed to help reduce the patients` stress level and catastrofizing, which could result with better and less painful subjective experience of the surgery. 
 ```
