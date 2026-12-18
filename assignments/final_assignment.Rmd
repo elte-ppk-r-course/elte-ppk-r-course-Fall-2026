@@ -1,0 +1,124 @@
+---
+title: "Statistical Programming Final Assignment"
+author: "Endre Csikós M2GEGE"
+date: "2026.12.18"
+output: html_document
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+# Setup and requirements
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+**The final project must be an RMarkdown (or Quarto) document and must
+contain the following elements:**
+
+-   Reproducible data reading (preferably from the web)
+
+-   Proper textual explanations, and commented code
+
+-   Exploratory data analysis with useful visualizations
+
+-   Testing of hypothesis by building statistical model(s)
+
+-   Verifying that statistical tests are reliable and valid (e.g.
+    residual diagnostics, assumption checks)
+
+-   Make sure that all code chunks (including the first) is visible
+    (I.e., set the echo = TRUE) - The repo must contain a knitted HTML.
+    It is even better if you submit a github page.
+
+```{r load_packages, include = FALSE, message = TRUE, warning = TRUE}
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+tuesdata <- tidytuesdayR::tt_load('2024-05-21')
+rdat <- as.data.frame(tuesdata$emissions)
+```
+
+# Data Exploration (EDA)
+
+| variable | class | description |
+|------------------------|------------------------|------------------------|
+| year | double | The year of the data point |
+| parent_entity | character | The entity to whom the emissions are traced to |
+| parent_type | character | The type of parent_entity. Can be one of: investor-owned company, state-owned entity, nation state. |
+| commodity | character | Specifies which commodity the production refers to: Oil and NGL, Natural Gas, Anthracite Coal, Bituminous Coal, Lignite Coal, Metallurgical Coal, Sub-Bituminous Coal, Thermal Coal, or Cement. |
+| production_value | double | The quantity of production |
+| production_unit | character | The unit of production (Oil & NGL - million barrels, Natural Gas - billion cubic feet, Coal - million tonnes, Cement - million tonnes CO2 (see methodology for explanation)). Units - Billion cubic feet per year (Bcf/yr), Million barrels per year (Million bbl/yr), or Million tonnes per year (Million tonnes/yr) |
+| total_emissions_MtCO2e | double | The total emissions traced to the 'parent_entity' in the 'year'. Units - million tonnes of carbon dioxide equivalent (MtCO2e). |
+
+```{r EDA, include=FALSE}
+head(rdat)
+str(rdat)
+summary(rdat)
+```
+
+EDA suggest that the followign columns should be recoded into factors:
+
+* parent_entity
+
+* parent_type
+
+* commodity
+
+* production_unit
+
+```{r Recode variables to factors, include == F}
+emissions <- rdat %>% 
+  mutate(
+    parent_entity = as.factor(parent_entity),
+    parent_type = as.factor(parent_type),
+    commodity = as.factor(commodity),
+    production_unit = as.factor(production_unit)
+  )
+summary(emissions)
+head(emissions[order(emissions$total_emissions_MtCO2e, decreasing = T),],n=20) #Kína mint nemzeti bitumenes szénből származó kibocsájtása volt a legmagasabb
+emissions %>% 
+  filter(year >= 2017) %>% 
+  arrange(desc(total_emissions_MtCO2e)) %>% 
+  head(n=20) %>% 
+  arrange(desc(year)) # ha utóbbi 5 évre szűkítjük, akkor a legmagasabb kibocsájtók között felbukkannak mások is.
+emissions %>% 
+  select(year, total_emissions_MtCO2e) %>% 
+  group_by(year) %>% 
+  summarize(mean_MtCO2e = mean(total_emissions_MtCO2e)) %>% 
+  ggplot(aes(x=year,y=mean_MtCO2e))+geom_point()+theme_classic()+labs(title="Mean emission per year", y = "Mean emission")
+```
+
+Now we proceed to the visual EDA.
+
+```{r EDA VISUAL, include = T}
+emissions %>% 
+  ggplot(aes(y=total_emissions_MtCO2e,x=year))+geom_point()
+```
+# Ötleteim
+
+* Ki volt a legnagyobb kibocsájtó?
+
+  * Ever: ezt technikailag megválaszoltam már, itt kínai volt a top20-ban szinte veretlen **Amit lehetne még csinálni, hogy megpróbálni labelekkel egy ilyen ábrát megcsinálni**
+
+```{r}
+
+```
+
+
+* Ha volt valamelyik évben beesés, akkor miért lehetett?
+
+  * Itt szerintem esetleg azt lehetne megnézni, hogy total emission, mellette viszont lebontva az egyes commodity-t (valszeg valamilyen krízisek miatt estek be az értékek és ezek főleg az olajat fogják érinteni)
+
+* Commodity: kibocsájtás hogyan alakul, hogyan oszlik meg parent entityk között esetleg per kibocsájtás, commodity átlagolva évekre lebontva hogyan alakul (pl valahol az oil elkezdi átvenni a vezetést vagy ilyesmi)
+
+* Production value és kibocsájtás kapcsolata, production value és commodity kapcsolata
+
+*parent_type -- kapcsolat kibocsájtással & commodityvel, production value-val
+
+# Model building
+
+# Evaluation
+
+# Conclusions
