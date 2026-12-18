@@ -9,6 +9,7 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(gganimate)
 ```
 
 
@@ -32,6 +33,54 @@ There is no dataset for this project. You have to simulate from scratch!
 ![Lightning](assignment_7_example/example_lightning.png)
 
 ```{r}
+set.seed(50)
+n_steps <- 300
 
+main <- tibble(
+  x = c(0, cumsum(sample(c(-1, 0, 1),
+                  size = n_steps,
+                  replace = TRUE))),
+  y = 0:n_steps
+)
+
+fork_points <- main %>%
+  filter(y>0) %>%
+  filter(runif(n()) < 0.01)
+
+branches <- map_dfr(seq_len(nrow(fork_points)), function(i) {
+  tibble(
+    x = fork_points$x[i] +
+      c(0, cumsum(sample(c(-1, 0, 1),
+                         size = 60,
+                         replace = TRUE))),
+    y = fork_points$y[i] + 0:60,
+    branch = i)
+})
+
+branches <- bind_rows(
+  tibble(x = numeric(), y = numeric(), branch = integer()),
+  branches
+)
+
+branches <- branches %>%
+  filter(y <= n_steps)
+
+main <- main %>%
+  mutate(y = as.numeric(y))
+
+lightning_animation <- ggplot(main, aes(x = x, y = y)) +
+  geom_path(color = "lightblue", linewidth = 0.7) +
+  geom_path(data = branches,
+            aes(group = branch),
+            color = "white",
+            linewidth = 0.4) +
+  scale_y_reverse() +
+  coord_fixed(ratio = 0.3) +
+  theme_void() +
+  theme(
+    plot.background = element_rect(fill = "black")
+  ) +
+  transition_reveal(y)
+animate(lightning_animation, duration = 2, fps = 30)
 ```
 
