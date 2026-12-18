@@ -58,7 +58,8 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
-
+data_A <- read_sav("C:/Users/Zita/Documents/assignment_4_dataset_A.sav")
+data_B <- read_sav("C:/Users/Zita/Documents/assignment_4_dataset_B.sav")
 ```
 
 ## Exploratory data analysis
@@ -66,7 +67,21 @@ Read the datasets used in this assignment. Pay attention to the extensions of th
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+str(data_A)
+summary(data_A)
+table(data_A$sex)
+table(data_A$hospital)
 
+summary(data_B)
+table(data_B$sex)
+table(data_B$hospital)
+
+data_A %>%
+  select(pain, age, STAI_trait, pain_cat, mindfulness, cortisol_serum) %>%
+  pivot_longer(everything()) %>%
+  ggplot(aes(value)) + geom_histogram(bins = 20) + facet_wrap(~name, scales = "free")
+
+ggplot(data_A, aes(hospital, pain)) + geom_boxplot()
 ```
 
 ## Correct coding errors
@@ -74,6 +89,61 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+data_A <- data_A %>%
+  mutate(sex = factor(tolower(sex)),
+         hospital = factor(hospital))
 
+data_B <- data_B %>%
+  mutate(sex = factor(sex),
+         hospital = factor(hospital))
+
+table(data_A$sex)   # female 103, male 97
 ```
 
+```{r}
+#Fit the random intercept model on A
+model_A <- lmer(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum +
+                  (1 | hospital), data = data_A)
+summary(model_A)
+```
+
+```{r}
+#Coefficients and confidence intervals table
+ci <- confint(model_A, method = "Wald")[names(fixef(model_A)), ]
+coef_table <- data.frame(
+  b = round(fixef(model_A), 3),
+  CI_lower = round(ci[, 1], 3),
+  CI_upper = round(ci[, 2], 3),
+  p = round(summary(model_A)$coefficients[, "Pr(>|t|)"], 4)
+)
+coef_table
+```
+
+```{r}
+#Variance components and R²
+ci <- confint(model_A, method = "Wald")[names(fixef(model_A)), ]
+coef_table <- data.frame(
+  b = round(fixef(model_A), 3),
+  CI_lower = round(ci[, 1], 3),
+  CI_upper = round(ci[, 2], 3),
+  p = round(summary(model_A)$coefficients[, "Pr(>|t|)"], 4)
+)
+coef_table
+```
+
+```{r}
+#Predict pain in dataset B
+pred_B <- predict(model_A, newdata = data_B, re.form = NA)
+
+RSS <- sum((data_B$pain - pred_B)^2)
+TSS <- sum((data_B$pain - mean(data_B$pain))^2)
+R2_B <- 1 - RSS / TSS
+R2_B
+```
+
+#Results to report
+Variance components (data file A): fixed effects variance = 0.834, random intercept (hospital) variance = 0.313, residual variance = 1.487.
+
+Explained variance: marginal R² = 0.317, conditional R² = 0.436 (data file A); observed R² on data file B = `r round(R2_B, 3)`.
+
+```

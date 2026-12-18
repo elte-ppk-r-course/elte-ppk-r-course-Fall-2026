@@ -60,6 +60,8 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 
 ```{r}
 
+df <- read_excel("C:/Users/Zita/Documents/assignment_3_dataset.xlsx")
+getwd()
 ```
 
 ## Data and model diagnostics 
@@ -69,7 +71,19 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+library(readxl)
+library(tidyverse)
+library(car)    
+library(lmtest)
 
+str(df)
+summary(df)
+table(df$sex)
+
+df %>%
+  select(pain, age, STAI_trait, pain_cat, mindfulness, cortisol_serum, cortisol_saliva) %>%
+  pivot_longer(everything()) %>%
+  ggplot(aes(value)) + geom_histogram(bins = 20) + facet_wrap(~name, scales = "free")
 ```
 
 #### Correct coding errors
@@ -77,7 +91,12 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+data_clean <- df %>%
+  mutate(sex = factor(if_else(sex == "woman", "female", sex))) %>%
+  filter(pain >= 0, pain <= 10,
+         mindfulness >= 1, mindfulness <= 6)
 
+nrow(data_clean)
 ```
 
 ### Model diagnostics
@@ -86,7 +105,8 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
-
+model_complex <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + cortisol_saliva, data = data_clean)
+summary(model_complex)
 ```
 
 #### Checking for influential outliers
@@ -94,27 +114,35 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
-
+cooks <- cooks.distance(model_complex)
+plot(model_complex, which = 4)
+sum(cooks > 4 / nrow(data_clean))
+max(cooks)                          
 ```
+
 
 #### Checking assumptions
 
 Check the normality assumption.
 
 ```{r}
-
+plot(model_complex, which = 2)
+hist(residuals(model_complex), breaks = 20)
+shapiro.test(residuals(model_complex))
 ```
 
 Check the linearity assumption.
 
 ```{r}
-
+residualPlots(model_complex, plot = FALSE)
 ```
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
-
+plot(model_complex, which = 3)
+ncvTest(model_complex)
+bptest(model_complex)
 ```
 
 Check the multicollinearity assumption.
@@ -126,7 +154,8 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
-
+vif(model_complex)
+cor(data_clean$cortisol_serum, data_clean$cortisol_saliva)
 ```
 
 ### Making decision based on model diagnostics
@@ -134,13 +163,17 @@ http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
-
+model_final <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum,
+                  data = data_clean)
 ```
 
 #### Checking outliers of the updated model
 
 ```{r}
-
+# Outliers
+plot(model_final, which = 4)
+sum(cooks.distance(model_final) > 4 / nrow(data_clean)) # 9
+max(cooks.distance(model_final))  # 0.071
 ```
 
 #### Checking assumptions of the updated model
@@ -148,25 +181,28 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 Normality assumption
 
 ```{r}
-
+plot(model_final, which = 2)
+shapiro.test(residuals(model_final)) # W = 0.993, p = .612
 ```
 
 Linearity assumption
 
 ```{r}
-
+residualPlots(model_final, plot = FALSE) # all p > .05, Tukey p = .087
 ```
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
-
+plot(model_final, which = 3)
+ncvTest(model_final) # p = .313
+bptest(model_final) # p = .315
 ```
 
 Multicollinearity assumption
 
 ```{r}
-
+vif(model_final) # all < 2
 ```
 
 ## Model comparison
@@ -174,18 +210,50 @@ Multicollinearity assumption
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+coef_table <- function(model, df) {
+  data_z <- df %>% mutate(across(where(is.numeric), ~ as.numeric(scale(.))))
+  beta   <- coef(lm(formula(model), data = data_z))
+  ci     <- confint(model)
+  data.frame(b = round(coef(model), 3),
+             CI_lower = round(ci[, 1], 3),
+             CI_upper = round(ci[, 2], 3),
+             Beta = round(beta, 3),
+             p = round(summary(model)$coefficients[, 4], 4))
+}
 
+model_simple <- lm(pain ~ age + sex, data = data_clean)
+summary(model_simple)
+coef_table(model_simple, data_clean)
+AIC(model_simple)
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
-
+summary(model_final)
+coef_table(model_final, data_clean)
+AIC(model_final)
 ```
 
 Compare the two models.
 
 ```{r}
-
+anova(model_simple, model_final)
+AIC(model_simple, model_final)
 ```
 
+## Report
+
+Diagnostics: "woman" was recoded to "female". Two cases with out-of-range values (pain = 50, mindfulness = 6.22) were excluded (N = 158). No influential outliers were found (all Cook's D < 1). Salivary cortisol was removed due to multicollinearity with serum cortisol (VIF > 5). In the final model normality, linearity, homoscedasticity and multicollinearity assumptions were met.
+
+Simple model: adj. R² = .069, F(2, 155) = 6.78, p = .002
+
+Complex model: adj. R² = .312, F(6, 151) = 12.85, p < .001
+
+Equation: Y = 1.945 − 0.034 × age + 0.316 × sex(male) − 0.013 × STAI_trait + 0.083 × pain_cat − 0.136 × mindfulness + 0.543 × cortisol_serum
+
+Comparison: The complex model explained more variance (R² = .338) than the simple model (R² = .080). AIC: 572.48 (simple) vs 528.53 (complex). Model comparison: F(4, 151) = 14.70, p < .001.
+
+## Discussion
+
+The complex model explained substantially more variance in pain and fit significantly better than the simple model. Pain catastrophizing and serum cortisol were significant positive predictors.

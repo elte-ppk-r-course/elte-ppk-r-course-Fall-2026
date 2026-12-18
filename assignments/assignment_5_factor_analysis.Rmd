@@ -9,6 +9,9 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(psych)        
+library(GPArotation)
+library(corrplot)
 ```
 
 # Introduction
@@ -103,13 +106,16 @@ Talk about the limitations of your study and findings.
 Read the Animal Rights Scale (ARQ) dataset from the 'data/' folder. Pay attention to the extension.
 
 ```{r}
-
+data <- read_csv("C:/Users/Zita/Documents/assignment_5_dataset.csv")
 ```
 
 ## EDA
 
 ```{r}
-
+str(data)
+summary(data)
+colSums(is.na(data))
+describe(data)
 ```
 
 ## Data manipulation
@@ -119,7 +125,12 @@ Recode the sex and party variables as factor type variables with the following l
   * party: 1 - democrat, 2 - republican, 3 - other, 4 - none
 
 ```{r}
-
+data <- data %>%
+  na.omit() %>%
+  mutate(sex = factor(sex, levels = c(1, 2), labels = c("female", "male")),
+         party = factor(party, levels = 1:4,
+                        labels = c("democrat", "republican", "other", "none")))
+nrow(data)
 ```
 
 # Creating a correlation matrix
@@ -127,13 +138,13 @@ Recode the sex and party variables as factor type variables with the following l
 __Note:__ Remember to only include the variables of the questionnaire that will be part of the factor analysis.
 
 ```{r}
-
+items <- data %>% select(ar1:ar28)
 ```
 
 Create the correlation matrix.
 
 ```{r}
-
+cor_mat <- cor(items)
 ```
 
 ## Visualizing the correlation matrix
@@ -141,7 +152,7 @@ Create the correlation matrix.
 Create a visualization of the results of the correlation matrix.
 
 ```{r}
-
+corrplot(cor_mat, method = "color", order = "hclust", tl.cex = 0.7)
 ```
 
 ## Test for factorability
@@ -149,19 +160,20 @@ Create a visualization of the results of the correlation matrix.
 Calculate the KMO score.
 
 ```{r}
-
+KMO(cor_mat)
+cortest.bartlett(cor_mat, n = nrow(items))
 ```
 
 ## Test for multivariate normality
 
 ```{r}
-
+mardia(items)
 ```
 
 Test for skewness and kurtosis.
 
 ```{r}
-
+describe(items)[, c("skew", "kurtosis")]
 ```
 
 ## Create scree plot
@@ -169,7 +181,7 @@ Test for skewness and kurtosis.
 Create a scree plot to help the decision on how many factors to include.
 
 ```{r}
-
+fa.parallel(items, fm = "pa", fa = "fa")
 ```
 
 ## Run the factor analysis
@@ -177,31 +189,39 @@ Create a scree plot to help the decision on how many factors to include.
 Run the factor analysis with the chosen number of factors.
 
 ```{r}
+items_final <- items %>% select(-ar1, -ar3, -ar8, -ar16, -ar18, -ar21, -ar22, -ar28)
 
+KMO(cor(items_final))                           # 0.89
+fa.parallel(items_final, fm = "pa", fa = "fa")  # now suggests 2 factors  ← include this plot in the report
+
+fa_final <- fa(items_final, nfactors = 2, fm = "pa", rotate = "oblimin")
+fa_final
 ```
 
 Sort the communality scores in decreasing order.
 
 ```{r}
-
+sort(fa_final$communality, decreasing = TRUE)
 ```
 
 Calculate the mean communality scores.
 
 ```{r}
-
+mean(fa_final$communality)
 ```
 
 Show the factor loadings for the chosen factor structure.
 
 ```{r}
-
+print(fa_final$loadings, cutoff = 0.3, sort = TRUE)
+fa_final$Vaccounted
+fa_final$Phi
 ```
 
 Visualize the factor structure.
 
 ```{r}
-
+fa.diagram(fa_final)
 ```
 
 ## Run linear regression
@@ -209,18 +229,61 @@ Visualize the factor structure.
 Calculate the factor scores.
 
 ```{r}
-
+scores <- factor.scores(items_final, fa_final, method = "tenBerge")$scores
 ```
 
 Bind factor scores to the original dataset.
 
 ```{r}
-
+data <- bind_cols(data, as.data.frame(scores)) %>%
+  rename(animal_use = PA2, research_opposition = PA1)
 ```
 
 Run the logistic regression.
 
 ```{r}
+model <- lm(liberal ~ animal_use + research_opposition, data = data)
+summary(model)
+confint(model)
 
+lm(scale(liberal) ~ scale(animal_use) + scale(research_opposition), data = data)
 ```
 
+## Report
+
+**Data:** No coding errors or outliers were found; all values were within the valid ranges. Five participants with missing values were excluded (N = 149). Sex was coded according to the dataset description (1 = female, 2 = male), as the template's instruction contradicted it.
+
+**Assumptions:** The data were factorable (KMO = .88; Bartlett's test χ²(378) = 1752.12, p < .001). Multivariate normality was violated (Mardia's skewness and kurtosis p < .001), so principal axis factoring was used.
+
+**Excluded items:** 8 items (ar1, ar3, ar8, ar16, ar18, ar21, ar22, ar28) were excluded because they had the lowest communalities (h² < .20). After exclusion, KMO = .89.
+
+**Number of factors:** 2 factors were retained. The parallel analysis on the final 20 items suggested 2 factors, only 2 factors had eigenvalues above 1, and the 2-factor solution was the most interpretable (solutions with 3–4 factors had several weak or single-item factors).
+
+```{r}
+fa.parallel(items_final, fm = "pa", fa = "fa")
+```
+
+| | Factor 1: Animal use | Factor 2: Research opposition |
+|---|---|---|
+| Eigenvalue (SS loadings) | 4.33 | 3.89 |
+| Variance explained | 21.6% | 19.5% |
+| Cumulative variance | 21.6% | 41.1% |
+
+**Average communality:** 0.41 (low; see limitations).
+
+**Rotation:** Oblimin (oblique), because the factors were expected to correlate; they did (r = .64).
+
+```{r}
+data.frame(round(unclass(fa_final$loadings), 2),
+           communality = round(fa_final$communality, 2)) %>%
+  arrange(desc(abs(PA2)), desc(abs(PA1))) %>%
+  knitr::kable()
+```
+
+Factor names:
+- Factor 1 – Opposition to animal use in daily life (diet, clothing, riding, killing pests: ar4, ar5, ar7, ar10, ar13, ar23, ar24 (negative), ar26)
+- Factor 2 – Opposition to animal research (ar2, ar6, ar9, ar17, ar19 (negative), ar20, ar25, ar27, plus ar11, ar12, ar15)
+
+Regression: The model predicting liberalism was significant but weak, F(2, 146) = 3.24, p = .042, adj. R² = .029. Only "Opposition to animal use" was a significant predictor (b = 0.19, 95% CI [0.01, 0.37], β = .22, p = .036); "Opposition to animal research" was not (b = −0.02, p = .801). "Opposition to animal use" was therefore the most influential predictor, based on its larger standardized coefficient and its significant p value.
+
+Discussion: The sample was small (N = 149) for 28 items, and the online sample may not be representative. Even after removing 8 items, the average communality (.41) stayed below the recommended level, so the factors explain less than half of the items' variance. The data were not normally distributed, and the Likert items were treated as continuous. Some items (ar12, ar15) loaded on both factors and ar14 loaded on neither. The factors predicted only about 3–4% of the variance in liberalism.
