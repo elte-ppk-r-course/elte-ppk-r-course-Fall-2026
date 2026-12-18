@@ -35,6 +35,7 @@ Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You 
 library(readr)
 library(tidyr)
 library(tidyverse)
+library(dplyr)
 
 getwd()
 cocktails <- read_tsv("/Users/szonja/Documents/ELTE/MA/1.félév/elte-ppk-r-course-Fall-2026/data/cocktail_data.tsv")
@@ -156,10 +157,8 @@ print(cocktails_one_ingredient)
 
 ```{r}
 cocktails_unique_ingredient <- cocktails_clean |>
-  group_by(ingredients) |>
-  count(ingredients) |>
+  add_count(ingredients) |>
   filter(n == 1) |>
-  ungroup() |>
   distinct(name)
 
 filter

@@ -59,7 +59,9 @@ In your discussion of the findings, briefly interpret the results of the above a
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
 ```{r}
+knitr::opts_chunk$set(echo = TRUE)
 library(readxl)
+library(forcats)
 library(ggplot2)
 library(dplyr)
 library(modelsummary)
