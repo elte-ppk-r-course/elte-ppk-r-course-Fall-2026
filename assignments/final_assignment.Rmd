@@ -74,7 +74,7 @@ EDA suggest that the following columns should be recoded into factors:
 
 - production_unit
 
-```{r Recode variables to factors, include == F}
+```{r Recode variables to factors, include=FALSE}
 emissions <- rdat %>% 
   mutate(
     parent_entity = as.factor(parent_entity),
@@ -98,7 +98,7 @@ emissions %>%
 
 Now we proceed to the visual EDA.
 
-```{r EDA VISUAL, include = T}
+```{r EDA VISUAL, eval=FALSE, include=FALSE}
 emissions %>% 
   ggplot(aes(y=total_emissions_MtCO2e,x=year))+geom_point()
 ```
@@ -109,7 +109,7 @@ emissions %>%
 
 ### Reportok száma évenként
 
-```{r years num of data}
+```{r years num of data, echo=TRUE}
 emissions %>% 
   group_by(year) %>% 
   summarize(n=n()) %>% 
@@ -241,6 +241,87 @@ total sum emission).
 
 ### Emission and production
 
+Next we are going to explore the relationship of emission and production
+quantity along different commodities. To catch global trends and account
+for the differing scales between the two variables, we are gong to
+calculate z-scores.
+
+```{r}
+colors_plot <- c("sum_production" = "grey","sum_emission" = "red")
+z_emission <- emissions %>% 
+  mutate(z_emission = (total_emissions_MtCO2e-mean(total_emissions_MtCO2e))/sd(total_emissions_MtCO2e),
+         z_production = (production_value-mean(production_value))/sd(production_value)) %>% 
+  group_by(year) %>% 
+  summarize(mean_emission = mean(z_emission),mean_production = mean(z_production))
+z_emission_long <- z_emission %>% 
+  pivot_longer(!year, values_to = "vals", names_to = "labels")
+
+ggplot(z_emission_long, aes(x=year,y=vals,fill=labels))+geom_col(alpha=0.5, position = "identity")
+
+emissions %>% 
+  mutate(z_emission = (total_emissions_MtCO2e-mean(total_emissions_MtCO2e))/sd(total_emissions_MtCO2e),
+         z_production = (production_value-mean(production_value))/sd(production_value)) %>% 
+  group_by(year,commodity) %>% 
+  ggplot(aes(x=year))+geom_col(aes(y=z_production))
+
+
+yearly_totals <- emissions %>%
+  group_by(commodity, production_unit, year) %>%
+  summarize(
+    sum_emissions = sum(total_emissions_MtCO2e, na.rm = TRUE),
+    sum_production = sum(production_value, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+base_1960 <- yearly_totals %>%
+  filter(year == 1960) %>%
+  select(commodity, production_unit, base_em = sum_emissions, base_prod = sum_production)
+
+emissions_long <- yearly_totals %>%
+  inner_join(base_1960, by = c("commodity", "production_unit")) %>%
+  mutate(
+    idx_emissions = (sum_emissions / base_em) * 100,
+    idx_production = (sum_production / base_prod) * 100
+  ) %>%
+  select(year, commodity, production_unit, idx_emissions, idx_production) %>%
+  pivot_longer(
+    cols = c(idx_emissions, idx_production),
+    names_to = "series",
+    values_to = "index_1960"
+  )
+
+ggplot(emissions_long, aes(x = year, y = index_1960, color = series)) +
+  geom_hline(yintercept = 100, linetype = "dashed", color = "grey60") +
+  geom_vline(xintercept = 1960, linetype = "dotted", color = "grey60") +
+  geom_line(linewidth = 0.8) +
+  facet_wrap(~ commodity + production_unit, scales = "free") +
+  labs(title = "Emissions vs. production indexed to 1960",x = "Year",y = "Index (1960 = 100)",color = NULL) + theme_classic() + scale_color_discrete(name = "Values",labels = c("Emission indexed","Production indexed"))
+
+```
+
+```{r}
+emissions %>% 
+  filter(commodity == "Cement") %>% 
+  group_by(year, parent_entity) %>% 
+  mutate(ratio = total_emissions_MtCO2e/production_value) %>% 
+  summarize(mean_ratio = mean(ratio)) %>% 
+  ggplot(aes(x=year,y=mean_ratio,color=parent_entity))+geom_point()+geom_line()+theme_classic()+labs(x="Year",y="Mean\ntotal_emissions_MtCO2e/production_value", title = "Cement producing entities\nMean emission-production ratio by year")+ 
+  scale_color_discrete(name = "Parent entity")
+```
+
+```{r}
+emissions %>% 
+  filter(parent_entity == "Taiheiyo Cement") %>% 
+  group_by(year) %>% 
+  summarize(mean_emission = mean(total_emissions_MtCO2e), mean_production = production_value) %>% 
+  pivot_longer(!year, names_to = "labels", values_to = "vals") %>% 
+  ggplot(aes(x=year, y = vals, color = labels)) + 
+  geom_line() + 
+  theme_classic() + 
+  labs(x = "Year",y="Mean emission - MtCO2e\nMean production - Million Tonnes CO2", title = "Taiheiyo Cement company\nYearly mean emission vs mean production quantity") + 
+  scale_color_discrete(name = "Variables", labels = c("Mean emission", "Mean productions"))
+```
+
 - Ki volt a legnagyobb kibocsájtó?
 
   - Ever: ezt technikailag megválaszoltam már, itt kínai volt a
@@ -274,6 +355,60 @@ value-val
 - Itt esetleg lehetne valamilyen interakcióban gondolkozni, hogy mondjuk
   type x year, mert mondjuk azt várom, hogy idővel nem ugyanaz a
   fogyasztási forrás lesz ami a legjelentősebb.
+```{r model building}
+
+emissions_clean <- emissions %>%
+filter(
+  !is.na(total_emissions_MtCO2e),
+  !is.na(production_value),
+  !is.na(commodity),
+  !is.na(parent_type),
+  !is.na(parent_entity),
+  !is.na(year)
+)
+
+# Model 1: base linear regression
+m1 <- lm(total_emissions_MtCO2e ~ production_value, data = emissions_clean)
+
+# Model 2: add mixed commodity
+m2 <- lm(total_emissions_MtCO2e ~ production_value * commodity, data = emissions_clean)
+
+# Model 3: add ownership and year
+m3 <- lm(total_emissions_MtCO2e ~ production_value * commodity + parent_type + year,
+         data = emissions_clean)
+
+# Compare models
+anova(m1, m2, m3)
+AIC(m1, m2, m3)
+BIC(m1, m2, m3)
+```
+
+```{r assumption checks}
+# diagnostic plotok
+par(mfrow = c(2, 2))
+plot(m3)
+par(mfrow = c(1, 1))
+
+# vif check
+m3_add <- lm(total_emissions_MtCO2e ~ production_value + commodity + parent_type + year,
+             data = emissions_clean)
+car::vif(m3_add)
+
+# heteroszkedaszticitás check
+lmtest::bptest(m3)
+
+# independence check
+emissions_clean$resid_m3 <- resid(m3)
+
+emissions_clean %>%
+  arrange(parent_entity, commodity, year) %>%
+  group_by(parent_entity, commodity) %>%
+  mutate(lag_resid = lag(resid_m3)) %>%
+  ungroup() %>%
+  summarise(lag1_autocorr = cor(resid_m3, lag_resid, use = "complete.obs"))
+```
+
+
 
 # Evaluation
 

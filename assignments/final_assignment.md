@@ -14,11 +14,13 @@
     - *Itt amúgy az látszik, hogy a nation state mindig gyakrabban reportoltak összességében, a legrosszabb a state-owned entity viszont felzárkózott idővel a magáncégekhez. Ami érdekes lenne, **hogy milyen statek voltak azok, amik először elkezdtek reportolni?És mi vezethetett oda, hogy 1945 körül ezek megszűntek?** Voltak olyan statek, mint mondjuk harmadik birodalom, amik egyszerűen megszűntek vagy lehet, hogy már nem volt arra kapacitás, hogy reportoljanak gyakrabban a háború évei miatt?*
     - *Még az látszik, hogy 1913-ig csak valamelyik SZU ország reportolt (gondolom Oroszország), majd 28-ig még Lengyelország, utána pedig Kína is beállt a sorba.*
 
-- Átlagosan össz emission és mean emission hogyan alakult az évek során? Min/max emission hogyan alakult az évek során?
+- Éves mean emission hogyan alakul? –\> ez megvan
 
-- Resource type és emission között van-e valamilyen kapcsolat?
+- Átlagosan össz emission és mean emission hogyan alakult az évek során? Min/max emission hogyan alakult az évek során? – ezt most kihagyom
 
-- Production value és emission között van-e valamilyen kapcsolat?
+- Resource type és emission között van-e valamilyen kapcsolat? – annyiban van, amennyiben a production-nel is - Ez technically kész
+
+- Production unit és emission között van-e valamilyen kapcsolat?
 
 - 
 
