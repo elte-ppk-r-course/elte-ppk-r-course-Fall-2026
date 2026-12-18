@@ -59,7 +59,12 @@ In your discussion of the findings, briefly interpret the results of the above a
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
 ```{r}
+library(tidyverse)
+library(readxl)
+library(lm.beta)
+library(modelsummary)
 
+pain_data <- read_excel("../data/assignment_3_dataset.xlsx")
 ```
 
 ## Data and model diagnostics 
@@ -69,7 +74,23 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+glimpse(pain_data)
 
+summary(pain_data)
+
+count(pain_data, sex)
+
+pain_data %>%
+  count(sex)
+
+pain_data %>%
+  filter(pain < 0 | pain > 10 |
+         STAI_trait < 20 | STAI_trait > 80 |
+         pain_cat < 0 | pain_cat > 52 |
+         mindfulness < 1 | mindfulness > 6) %>%
+  select(ID, pain, STAI_trait, pain_cat, mindfulness)
+
+colSums(is.na(pain_data))
 ```
 
 #### Correct coding errors
@@ -77,7 +98,14 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+pain_clean <- pain_data %>%
+  mutate(sex = replace(sex, sex == "woman", "female"),
+         sex = factor(sex),
+         pain = replace(pain, pain < 0 | pain > 10, NA),
+         mindfulness = replace(mindfulness, mindfulness < 1 | mindfulness > 6, NA)) %>%
+  filter(!is.na(pain), !is.na(mindfulness))
 
+nrow(pain_clean)
 ```
 
 ### Model diagnostics
@@ -86,7 +114,9 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
-
+model_complex <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + cortisol_saliva,
+                    data = pain_clean)
+summary(model_complex)
 ```
 
 #### Checking for influential outliers
@@ -94,7 +124,8 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
-
+plot(model_complex, which = 4)
+which(cooks.distance(model_complex) > 4 / nrow(pain_clean))
 ```
 
 #### Checking assumptions
@@ -102,19 +133,19 @@ Check for outlier values in the model.
 Check the normality assumption.
 
 ```{r}
-
+plot(model_complex, which = 2)
 ```
 
 Check the linearity assumption.
 
 ```{r}
-
+plot(model_complex, which = 1)
 ```
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
-
+plot(model_complex, which = 3)
 ```
 
 Check the multicollinearity assumption.
@@ -126,7 +157,9 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
+library(car)
 
+vif(model_complex)
 ```
 
 ### Making decision based on model diagnostics
@@ -134,13 +167,14 @@ http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
-
+model_complex_updated <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum, data = pain_clean)
 ```
 
 #### Checking outliers of the updated model
 
 ```{r}
-
+plot(model_complex_updated, which = 4)
+which(cooks.distance(model_complex_updated) > 4 / nrow(pain_clean))
 ```
 
 #### Checking assumptions of the updated model
@@ -148,25 +182,25 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 Normality assumption
 
 ```{r}
-
+plot(model_complex_updated, which = 2)
 ```
 
 Linearity assumption
 
 ```{r}
-
+plot(model_complex_updated, which = 1)
 ```
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
-
+plot(model_complex_updated, which = 3)
 ```
 
 Multicollinearity assumption
 
 ```{r}
-
+vif(model_complex_updated)
 ```
 
 ## Model comparison
@@ -174,18 +208,95 @@ Multicollinearity assumption
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+model_simple <- lm(pain ~ age + sex, data = pain_clean)
 
+summary(model_simple)
+
+confint(model_simple)
+
+lm.beta(model_simple)
+
+AIC(model_simple)
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+summary(model_complex_updated)
 
+confint(model_complex_updated)
+
+lm.beta(model_complex_updated)
+
+AIC(model_complex_updated)
 ```
 
 Compare the two models.
 
 ```{r}
-
+anova(model_simple, model_complex_updated)
 ```
+
+
+
+# Report
+
+```{r}
+
+models <- list(
+  "Simple model" = model_simple,
+  "Complex model" = model_complex_updated
+)
+
+modelsummary(
+  models,
+  estimate = c("B" = "estimate"),
+  statistic = c("conf.int", "p.value"),
+  conf_level = 0.95,
+  fmt = 3,
+  shape = term ~ model + statistic
+)
+
+modelsummary(
+  models,
+  standardize = "basic",
+  estimate = c("Beta" = "estimate"),
+  statistic = NULL,
+  fmt = 3,
+  gof_map = NA
+)
+```
+
+The dataset contained 160 participants, but three coding errors were found. (1.) One participant's sex was coded as "woman" instead of "female". (2.) One Pain score and (3.) one mindfulness score were outside their possible ranges. The latter two was set to NA therefore leaving the final sample of 158 participants.
+
+During diagnostics of the complex model, high multicollinearity were found between serum and salivary cortisol. Therefore, salivary cortisol was removed from the model, as serum cortisol was considered the more reliable measure in the study.
+
+After updating the model and rechecking the diagnostic plots (normality, linearity, homoscedasticity, VIF, and Cook's distance), no violation of linear regression assumption were found.
+
+Model results
+
+The simple model, including age and sex as predictors, was statistically significant, F(2, 155) = 6.777, p = .002, with an adjusted R2 of .069. Age was a significant negative predictor of postoperative pain (B = -0.084, 95% CI [-0.130, -0.039], beta = -0.281, p < .001), whereas sex was not statistically significant (B = 0.131, 95% CI [-0.328, 0.590], beta = 0.044, p = .573).
+
+The complex model was also statistically significant, F(6, 151) = 12.85, p < .001, with an adjusted R2 of .312. Pain catastrophizing (B = 0.083, β = .257, p = .004) and serum cortisol (B = 0.543, β = .357, p < .001) were significant positive predictors of postoperative pain. The remaining predictors were not statistically significant.
+
+The regression equation for the complex model was:
+
+Predicted pain = 1.945 − 0.034 × age + 0.316 × sex − 0.013 × STAI_trait + 0.083 × pain_cat − 0.136 × mindfulness + 0.543 × cortisol_serum.
+
+Model comparison
+
+The simple model explained 8.0% of the variance in postoperative pain, while the complex model explained 33.8%. The model comparison indicated that the complex model provided a significantly better fit than the simple model, F(4, 151) = 14.695, p < .001. Furthermore, the AIC decreased from 572.48 for the simple model to 528.53 for the complex model, supporting the inclusion of the additional predictors.
+
+Discussion
+
+The aim of this study was to investigate whether psychological and hormonal variables could improve the prediction of postoperative pain beyond demographic variables. Pain catastrophizing and serum cortisol were significant positive predictors of postoperative pain. Interestingly, age was a significant predictor in the simple model but was no longer statistically significant after the psychological and hormonal variables were included. Trait anxiety, mindfulness and sex were not significant predictors in the final model.
+
+Overall, the additional psychological and hormonal measures provided valuable information about postoperative pain. However, a considerable proportion of the variance remained unexplained. Since the study was based on simulated data, further research using real patient data would be necessary to evaluate the predictive performance of the model.
+
+
+
+
+
+
+
 
