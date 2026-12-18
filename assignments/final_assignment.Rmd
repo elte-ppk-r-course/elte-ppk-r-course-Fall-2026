@@ -17,20 +17,24 @@ knitr::opts_chunk$set(echo = TRUE)
 **The final project must be an RMarkdown (or Quarto) document and must
 contain the following elements:**
 
--   Reproducible data reading (preferably from the web)
+- Reproducible data reading (preferably from the web)
 
--   Proper textual explanations, and commented code
+- Proper textual explanations, and commented code
 
--   Exploratory data analysis with useful visualizations
+- Exploratory data analysis with useful visualizations
 
--   Testing of hypothesis by building statistical model(s)
+- Testing of hypothesis by building statistical model(s)
 
--   Verifying that statistical tests are reliable and valid (e.g.
-    residual diagnostics, assumption checks)
+- Verifying that statistical tests are reliable and valid (e.g. residual
+  diagnostics, assumption checks)
 
--   Make sure that all code chunks (including the first) is visible
-    (I.e., set the echo = TRUE) - The repo must contain a knitted HTML.
-    It is even better if you submit a github page.
+- Make sure that all code chunks (including the first) is visible (I.e.,
+  set the echo = TRUE) - The repo must contain a knitted HTML. It is
+  even better if you submit a github page.
+
+For the purpose of this task I chose the carbon emissions dataset, which
+can be found
+[here](https://github.com/rfordatascience/tidytuesday/blob/main/data/2024/2024-05-21/readme.md#carbon-majors-emissions-data).
 
 ```{r load_packages, include = FALSE, message = TRUE, warning = TRUE}
 library(tidyverse)
@@ -41,6 +45,8 @@ rdat <- as.data.frame(tuesdata$emissions)
 ```
 
 # Data Exploration (EDA)
+
+*Variable information*
 
 | variable | class | description |
 |------------------------|------------------------|------------------------|
@@ -58,15 +64,15 @@ str(rdat)
 summary(rdat)
 ```
 
-EDA suggest that the followign columns should be recoded into factors:
+EDA suggest that the following columns should be recoded into factors:
 
-* parent_entity
+- parent_entity
 
-* parent_type
+- parent_type
 
-* commodity
+- commodity
 
-* production_unit
+- production_unit
 
 ```{r Recode variables to factors, include == F}
 emissions <- rdat %>% 
@@ -96,28 +102,178 @@ Now we proceed to the visual EDA.
 emissions %>% 
   ggplot(aes(y=total_emissions_MtCO2e,x=year))+geom_point()
 ```
-# Ötleteim
 
-* Ki volt a legnagyobb kibocsájtó?
+# EDA kérdések
 
-  * Ever: ezt technikailag megválaszoltam már, itt kínai volt a top20-ban szinte veretlen **Amit lehetne még csinálni, hogy megpróbálni labelekkel egy ilyen ábrát megcsinálni**
+## Adatok eloszlása
+
+### Reportok száma évenként
+
+```{r years num of data}
+emissions %>% 
+  group_by(year) %>% 
+  summarize(n=n()) %>% 
+  ggplot(aes(x=year,y=n))+geom_line()+theme_classic()+scale_x_continuous(breaks = seq(1854,2050,5))+geom_smooth(method = "gam", alpha = 0.05, linewidth = 0.5)+labs(title="Number of observations per year", x = "Years",y = "Number of observations") + theme(axis.text.x = element_text(angle = 90), panel.grid.major.y = element_line(linetype = 3)) + scale_y_continuous(breaks = seq(0,300,10))
+```
+
+Here we can see that the number of observations were increasing almost
+every year from the early XX. century. We can notice at least 2
+important inflection point: one around 1944 and the other around 2009.
+While the current database doesn't allow us to explore the origin of
+this further, it would be interesting to see. One can assume that the
+difference in historical context will produce different effects behind
+the two change in patterns.
+
+- Sub-question: volt-e sűrűbb reportolás, szóval az annual helyett
+  valamilyen gyakoribb adat? Ezt hogyan lehetne megnézni?
+
+  - Ez amúgy érdekes nagyon, itt van a Westmoreland Mining, ami kezdetek
+    óta 3 reportot alkotott. Szerintem itt csinálok egy report/entity
+    mutatót. Ha több report van, mint entity, akkor ez növekedni fog.
+
+```{r include=FALSE}
+#szerintem magát az ábrát ne tegyük bele, végül nem lesz túl informatív
+entity_year_counts <- emissions %>%
+  count(year, parent_entity, name = "n_reports")
+entity_year_counts %>% 
+  group_by(year) %>% 
+  summarise(n=n(), mean_reports = mean(n_reports), min_reports=min(n_reports), max_reports=max(n_reports), median_reports = median(n_reports))
+entity_year_counts %>%
+  mutate(nrepjit = n_reports + rnorm(n = nrow(entity_year_counts), mean = 0, sd = 0.1)) %>% 
+  ggplot(aes(x=year,y=nrepjit,group=parent_entity))+geom_point()+labs(x="year", y = "Number of reports")+scale_x_continuous(breaks=seq(1850,2020,5))+theme(axis.text.x = element_text(angle=90))+geom_line(alpha=0.8, aes(color=parent_entity))+guides(color = "none")
+
+```
+
+Itt alapvetően az látszik, hogy egyrészt 1864-ig csak egy entity van,
+utána 84-ig csak kettő, illetve az, hogy a legtöbb entity alapvetően
+ritkán változtatott azon, hogy milyen gyakorisággal ad valamilyen
+reportot. A másik az az, hogy a mean report-ban volt egy poz bump, 1960
+körül, amire vélhetőleg jelentős hatása volt annak, hogy egy entity
+elkezdett többet reportolni. Viszont ami érdekes, hogy 1990 után már nem
+reportolt, az lehet a SU?
+
+### Van-e eltérés a reportolásban entity typeok között?
+
+```{r}
+firsts <- emissions %>%
+  filter(parent_type == "Nation State") %>% 
+  arrange(year) %>% 
+  select(year, parent_type, parent_entity) %>% 
+  group_by(year,parent_entity) %>%
+  count(year, parent_entity, name = "reports_per_entity") %>% 
+  arrange(year) %>% 
+  head(50)
+entity_type <- emissions %>% 
+  group_by(year, parent_type) %>% 
+  count(year, parent_entity, name = "n_reports") %>% 
+  group_by(year, parent_type) %>% 
+  summarise(mean=mean(n_reports),min=mean(n_reports),max=mean(n_reports),median=mean(n_reports))
+ggplot(data=entity_type, aes(x=year,group=parent_type))+geom_line(aes(color=parent_type, y = mean))+scale_x_continuous(breaks=seq(1850,2020,5))+scale_x_continuous(breaks=seq(1850,2020,5))+theme(axis.text.x = element_text(angle=90))
+
+  
+```
+
+The first country to report were a former Soviet Union state from 1900,
+followed by Poland from 1913 and then China from 1928.
+
+```{r}
+emissions %>%
+  filter(parent_type == "Nation State") %>% 
+  arrange(year) %>% 
+  select(year, parent_type, parent_entity) %>% 
+  group_by(year,parent_entity) %>%
+  count(year, parent_entity, name = "reports_per_entity") %>% 
+  arrange(year) %>% 
+  filter(year >=1920 & year <= 1945) %>% 
+  mutate(rjit = reports_per_entity + rnorm(n=n(), mean = 0, sd = 0.05)) %>% 
+  ggplot(aes(x=year,y=rjit, group=parent_entity))+geom_point(aes(shape=parent_entity))+geom_line(aes(color=parent_entity))
+```
+
+The observed drop in the mean number of reports for the nation states
+was not from any change in the number of reports, but the appearance of
+the yearly Chinese cement report.
+
+## Emission
+
+### Mean emission
+
+```{r}
+emissions %>% 
+  group_by(year) %>% 
+  summarize(sum=sum(total_emissions_MtCO2e)) %>% 
+  ggplot(aes(x=year,y=sum))+geom_line()+theme_classic() + labs(x="Year",y="Sum total_emissions_MtCO2e", title = "Yearly sum total_emissions_MtCO2e")+scale_x_continuous(breaks = seq(1840,2024,5))+theme(axis.text.x = element_text(angle=90), panel.grid.major.x = element_line(linetype = 3))+scale_y_continuous(breaks=seq(0,200,10))
+```
+
+Here we can see the yearly sum total_emissions_MtCO2e. We can observe 4
+major troughs in the following periods: 1944-46, 1962-64, 1982-86,
+1992-2004. Since the emission values are mostly derived from the
+production value, unit and the commodity type, emission here is more
+likely a reflection of economy. Most probable historical context are:
+
+- 1944-46 late- and early post-war disruptions
+
+- 1973 OPEC [oil embargo](https://en.wikipedia.org/wiki/1973_oil_crisis)
+
+- 1979 Iranian Revolution / [second oil
+  shock](https://en.wikipedia.org/wiki/1979_oil_crisis)
+
+- 1990-93 [Dissolution of the
+  USSR](https://en.wikipedia.org/wiki/Dissolution_of_the_Soviet_Union)
+
+- 2008 [global financial
+  crisis](https://en.wikipedia.org/wiki/2008_financial_crisis)
+  (noticeable only as a brief shoulder on the plot)
+
+- 2020 [COVID-19 economical
+  recession](https://en.wikipedia.org/wiki/COVID-19_recession)
+
+```{r}
+emissions %>% 
+  group_by(year) %>% 
+  summarize(mean=mean(total_emissions_MtCO2e)) %>% 
+  ggplot(aes(x=year,y=mean))+geom_line()+theme_classic() + labs(x="Year",y="Mean total_emissions_MtCO2e", title = "Yearly mean total_emissions_MtCO2e")+scale_x_continuous(breaks = seq(1840,2024,5))+theme(axis.text.x = element_text(angle=90))+scale_y_continuous(breaks=seq(0,200,10))
+```
+
+If we compare this with the yearly mean emissions, we can infer that the
+dip during the second world war is a combination of wartime upturn (mean
+number of reports increased, while mean emission decreased more than
+total sum emission).
+
+### Emission and production
+
+- Ki volt a legnagyobb kibocsájtó?
+
+  - Ever: ezt technikailag megválaszoltam már, itt kínai volt a
+    top20-ban szinte veretlen **Amit lehetne még csinálni, hogy
+    megpróbálni labelekkel egy ilyen ábrát megcsinálni**
 
 ```{r}
 
 ```
 
+- Ha volt valamelyik évben beesés, akkor miért lehetett?
 
-* Ha volt valamelyik évben beesés, akkor miért lehetett?
+  - Itt szerintem esetleg azt lehetne megnézni, hogy total emission,
+    mellette viszont lebontva az egyes commodity-t (valszeg valamilyen
+    krízisek miatt estek be az értékek és ezek főleg az olajat fogják
+    érinteni)
 
-  * Itt szerintem esetleg azt lehetne megnézni, hogy total emission, mellette viszont lebontva az egyes commodity-t (valszeg valamilyen krízisek miatt estek be az értékek és ezek főleg az olajat fogják érinteni)
+- Commodity: kibocsájtás hogyan alakul, hogyan oszlik meg parent entityk
+  között esetleg per kibocsájtás, commodity átlagolva évekre lebontva
+  hogyan alakul (pl valahol az oil elkezdi átvenni a vezetést vagy
+  ilyesmi)
 
-* Commodity: kibocsájtás hogyan alakul, hogyan oszlik meg parent entityk között esetleg per kibocsájtás, commodity átlagolva évekre lebontva hogyan alakul (pl valahol az oil elkezdi átvenni a vezetést vagy ilyesmi)
+- Production value és kibocsájtás kapcsolata, production value és
+  commodity kapcsolata
 
-* Production value és kibocsájtás kapcsolata, production value és commodity kapcsolata
-
-*parent_type -- kapcsolat kibocsájtással & commodityvel, production value-val
+\*parent_type -- kapcsolat kibocsájtással & commodityvel, production
+value-val
 
 # Model building
+
+- Itt esetleg lehetne valamilyen interakcióban gondolkozni, hogy mondjuk
+  type x year, mert mondjuk azt várom, hogy idővel nem ugyanaz a
+  fogyasztási forrás lesz ami a legjelentősebb.
 
 # Evaluation
 
