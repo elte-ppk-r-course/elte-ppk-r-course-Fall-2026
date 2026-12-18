@@ -1,0 +1,157 @@
+---
+title: "finnal-assignment"
+author: "Szonja Szabo"
+date: "2026-12-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+about the data (from github page):
+
+In an exceptionally dense island population of Hermann's tortoises in Lake Prespa in North Macedonia, sexually coercive males dramatically overnumber females, inflict severe copulatory injuries and put them at risk of fatal falls from the island plateau's sheer rock faces. Harassed females are emaciated, reproduce less frequently, produce smaller clutches and have lower annual survival rates compared to females from a neighbouring mainland population. Sixteen years of capture-recapture data reveal an ongoing extinction event and predict that the last island female will die in 2083.
+
+# First, we need to install and load the necessary packages. If you haven't installed them yet, you can do so by uncommenting the install.packages() lines below.
+
+```{r}
+# install.packages("tidytuesdayR")
+
+# remove.packages("lme4")
+# install.packages("lme4")
+
+# unlink("/opt/homebrew/lib/R/4.6/site-library/lme4", recursive = TRUE)
+# install.packages("lme4")
+# install.packages("see")
+# install.packages("lmeresampler")
+
+library(tidyr)
+library(dplyr)
+library(tidytuesdayR)
+library(ggplot2)
+library(lme4)
+library(performance)
+library(effectsize)
+library(lmerTest)
+library(modelsummary)
+library(see)
+library(lmeresampler)
+
+tuesdata <- tidytuesdayR::tt_load('2026-03-03')
+
+clutch_size_cleaned <- tuesdata$clutch_size_cleaned
+tortoise_body_condition_cleaned <- tuesdata$tortoise_body_condition_cleaned
+```
+
+# Then we can take a look at the data frames and their structure.
+
+```{r}
+print(clutch_size_cleaned)
+print(tortoise_body_condition_cleaned)
+glimpse(clutch_size_cleaned)
+```
+# After looking at the data, we can start analyzing it. Let's check the variables in the data frame and visualize some relationships to get a better understanding of the data.
+```{r}
+# Checking the variables in the data frame
+clutch_size_cleaned
+
+ggplot(clutch_size_cleaned, aes(eggs)) +
+  geom_histogram() +
+  theme_minimal()
+
+# getting a sense of the variables
+clutch_size_cleaned |>
+  summarise(mean(age), median(age), min(age), max(age)) 
+
+clutch_size_cleaned |>
+  summarise(mean(body_mass_grams), median(body_mass_grams), min(body_mass_grams), max(body_mass_grams)) 
+
+clutch_size_cleaned |>
+  summarise(mean(straight_carapace_length_mm), median(straight_carapace_length_mm), min(straight_carapace_length_mm), max(straight_carapace_length_mm)) 
+
+# Checking the relationship between the lcoality and the number of eggs
+ggplot(clutch_size_cleaned, aes(locality, eggs, color = locality, fill = locality)) +
+  geom_jitter() +
+  theme_minimal() 
+ 
+# Checking the relationship between age and the number of eggs
+ggplot(clutch_size_cleaned, aes(age, eggs)) +
+  geom_jitter() +
+  geom_smooth(method = "lm") +
+  theme_minimal() +
+  labs(
+    x = "age",
+    y = "eggs"
+  )
+
+# Checking the relationship between the carapace lenght and the number of eggs
+ggplot(clutch_size_cleaned, aes(straight_carapace_length_mm, eggs)) +
+  geom_jitter() + 
+  geom_smooth(method = "lm") +
+  theme_minimal() 
+
+# Checking the relationship between body mass and the number of eggs
+ggplot(clutch_size_cleaned, aes(body_mass_grams, eggs)) +
+  geom_jitter() + 
+  geom_smooth(method = "lm") +
+  theme_minimal() 
+```
+# Now we can fit some linear models to the data and check their performance. We will fit three models: one with age as a predictor, one with locality as a predictor, and one with age, body mass, straight carapace length, and locality as predictors. We will then compare the models using ANOVA and modelsummary.
+```{r}
+# Fitting the linear model with age as a predictor
+age_model <- lm(eggs ~ age, data = clutch_size_cleaned)
+summary(age_model)
+model_performance(age_model)
+
+# fitting the linear model with locality as a predictor
+locality_model<- lm(eggs ~ locality - 1, data = clutch_size_cleaned)
+summary(locality_model)
+model_performance(locality_model)
+
+# fitting the linear model with age, body mass, straight carapace length, and locality as predictors
+complex_model <- lm(eggs ~ age + body_mass_grams + straight_carapace_length_mm + locality - 1, data = clutch_size_cleaned)
+summary(complex_model)
+model_performance(complex_model)
+```
+# It is important to check the assumptions of the linear models. We will check for normality, linearity, and outliers in the complex model. We will also check for collinearity using the variance inflation factor (VIF).
+```{r}
+# Checking model assumptions
+check_model(complex_model, check = c("normality", "linearity", "outliers"))
+
+# checking for collinearity using VIF
+check_collinearity(complex_model) 
+#NOTE: VIF values are above 5 in every cases, even above 10 for some of the cases. I'll continue with the analysis, but it is important to note that there is a high level of collinearity in the model. This means that some of the predictors are highly correlated with each other, which can affect the interpretation of the model coefficients and their significance. \
+
+# checking for influential points using Cook's distance
+plot(complex_model, which = 1)
+```
+# Now we can compare the models using ANOVA and modelsummary. We will compare the age model with the locality model, and then compare the locality model with the complex model. 
+```{r}
+anova(age_model, locality_model, complex_model)
+anova(locality_model, complex_model)
+```
+# Finally, we can use modelsummary to create a summary table of the models. We will include the p-values and confidence intervals for the estimates.
+```{r}
+modelsummary(list(age_model, locality_model, complex_model), statistic=c("p"="p.value", "["="conf.low", "]"="conf.high"), estimate = "{estimate}{stars}[{conf.low}{conf.high}]")
+```
+# We can see in the modelsummary table that the complex model has the lowest AIC and BIC values, indicating that it is the best fitting model. The age model has the highest AIC and BIC values, indicating that it is the worst fitting model. The locality model is in between the two models in terms of AIC and BIC values.
+# The modelsummary table also suggests that the estimates for age, body mass, and straight carapace length are all significant predictors of the number of eggs, while the estimates for locality are not significant. This suggests that age, body mass, and straight carapace length are more important predictors of the number of eggs than locality.
+# The table also shows that the estimates for age, body mass, and straight carapace length are all positive, indicating that as these variables increase, the number of eggs also increases. The estimates for locality are negative, indicating that as the locality changes from mainland to island, the number of eggs decreases.
+# We can also see that the explained variance (adjusted R-squared) for the complex model is 0.967, indicating that the model explains 96.7% of the variance in the number of eggs. The adjusted R-squared values for the age and locality models are 0.207 and 0.921, respectively, indicating that these models explain less variance in the number of eggs.
+
+# And we can visualize the relationship between age and the number of eggs, with the points colored by locality and a linear regression line fitted to the data.
+```{r}
+ggplot(clutch_size_cleaned, aes(x = age, y = eggs)) +
+  geom_jitter(aes(color = locality, fill = locality), alpha = 0.6) +
+  geom_smooth(method = "lm", se = TRUE, color = "black") +
+  theme_minimal()
+
+# Thois plot shows that there is a positive relationship between age and the number of eggs, with older tortoises tending to have more eggs. The points are colored by locality, showing that tortoises from the mainland tend to have more eggs than those from the island. The linear regression line fitted to the data shows the overall trend in the relationship between age and the number of eggs.
+```

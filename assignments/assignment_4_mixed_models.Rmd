@@ -58,7 +58,23 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
+library(haven)
+library(ggplot2)
+library(dplyr)
+library(tidyverse)
+library(modelsummary)
+library(performance)
+library(effectsize)
+library(lmerTest)
+library(lme4)
+# install.packages('lme4')
 
+data_a <- read_sav("/Users/szonja/Documents/ELTE/MA/1.félév/elte-ppk-r-course-Fall-2026/data/assignment_4_dataset_A.sav")
+
+data_b <- read_sav("/Users/szonja/Documents/ELTE/MA/1.félév/elte-ppk-r-course-Fall-2026/data/assignment_4_dataset_B.sav")
+
+head(data_a)
+head(data_b)
 ```
 
 ## Exploratory data analysis
@@ -66,7 +82,54 @@ Read the datasets used in this assignment. Pay attention to the extensions of th
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+str(data_a)
+str(data_b)
 
+check_gender <- data_a |>
+  distinct(sex)
+check_gender
+# some values as woman instead of female
+
+ggplot(data_a, aes(pain)) +
+  geom_histogram()
+
+ggplot(data_a, aes(pain)) +
+  geom_histogram() +
+  facet_wrap(~ sex)
+
+ggplot(data_a, aes(pain, age, color = sex)) +
+  geom_point()
+
+data_a |>
+  group_by(sex) |>
+  summarise(mean(pain), median(pain), min(pain), max(pain))
+
+data_a |>
+  summarise(mean(age), median(age), min(age), max(age)) 
+
+data_a |>
+  summarise(mean(STAI_trait), median(STAI_trait), min(STAI_trait), max(STAI_trait))
+
+data_a |>
+  summarise(mean(pain_cat), median(pain_cat), min(pain_cat), max(pain_cat)) 
+
+data_a |>
+  summarise(mean(mindfulness), median(mindfulness),  min(mindfulness), max(mindfulness)) 
+# mindfulness has value above 6, whereas scores should be between 1 and 6
+
+data_a |>
+  summarise(mean(cortisol_saliva), median(cortisol_saliva), min(cortisol_saliva), max(cortisol_saliva))
+
+data_a |>
+  summarise(mean(cortisol_serum), median(cortisol_serum), min(cortisol_serum), max(cortisol_serum)) 
+
+check_gender2 <- data_b |>
+  distinct(sex)
+check_gender2
+
+check_hospitals <- data_a |>
+  distinct(hospital)
+check_hospitals
 ```
 
 ## Correct coding errors
@@ -74,6 +137,68 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+data_a
+data_a <- data_a |>
+  mutate(sex = as.factor(sex))
+
+head(data_a)
+
+data_a <- data_a |>
+  mutate(sex = fct_recode(sex, "male" = "Male"))
+
+check_gender <- data_a |>
+  distinct(sex)
+check_gender
+```
+## linear mixed model
+```{r}
+mixed_model <- lmer(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + (1 | hospital), data = data_a)
+summary(mixed_model)
+model_performance(mixed_model)
+
+# model from assignment3
+updated_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum, data = data_a)
+summary(updated_complex_model)
+standardize_parameters(updated_complex_model)
+model_performance(updated_complex_model)
+
+# comparing the complex mdoel from assignment 3 with the new model. sex was a statistically significant predictor in the complex linear model, but it is not a statistically significant predictor of pain in the mixed effects model
+modelsummary(list(updated_complex_model, mixed_model), statistic=c("p"="p.value", "["="conf.low", "]"="conf.high"), estimate = "{estimate}{stars}[{conf.low}{conf.high}]")
+```
+# table lmer
+```{r}
+modelsummary(mixed_model, statistic=c("p"="p.value", "["="conf.low", "]"="conf.high"), estimate = "{estimate}{stars}[{conf.low}{conf.high}]")
+```
+# data B
+```{r}
+data_a
+data_b
+
+data_b$predicted_pain <- predict(
+  mixed_model,
+  newdata = data_b,
+  re.form = NA
+)
+
+actual_pain_b <- data_b$pain
+actual_pain_b
+
+
+predicted_pain_b <- data_b$predicted_pain
+predicted_pain_b
+
+plot(actual_pain_b, predicted_pain_b)
+
+RSS <- sum((actual_pain_b - predicted_pain_b)^2) # for help with the syntax i used the following site: https://www.investopedia.com/terms/r/residual-sum-of-squares.asp
+RSS
+
+TSS <- sum((actual_pain_b - mean(actual_pain_b))^2) # for help with the syntax i used the following site: https://statisticsbyjim.com/regression/sum-of-squares/
+TSS
+
+R_squared <- 1 - (RSS / TSS)
+R_squared
+
+# for data B the model explain around 35% of pain`s variance (R-squared = 0.3498). In data A the model fixed effetcs explained 31.7% of pain`s variance, whil the while both fixed and random effects explain 43.6% of pain's variance. the model predicts a lightly hihgher amount of variance of pain's variability on data B. 
 
 ```
 

@@ -18,8 +18,11 @@ You will have to create 3 plots based on the datasets and instructions detailed 
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE)
+# install.packages("tidytuesdayR")
+
 library(tidyverse)
 library(tidytuesdayR)
+library(ggplot2)
 ```
 
 ## Task 1: Climbing expeditions
@@ -31,6 +34,36 @@ The 2020-09-22 TidyTueday datasets are about climbing expeditions. From the thre
 -   The bar colors use the viridis palette and light theme.
 
 ```{r}
+dataset1 <- tt_load("2020-09-22")
+expeditions <- dataset1$expeditions 
+
+top15_peaks <- expeditions |>
+  mutate(peak_name = as.factor(peak_name)) |>
+  mutate(peak_name = fct_lump_n(peak_name, 15)) |>
+  filter(peak_name != "Other") |>
+  add_count(peak_name) |>
+  arrange(desc(n)) 
+  
+print(top15_peaks)
+
+check <- top15_peaks |>
+  distinct(peak_name)
+check
+
+ggplot(top15_peaks, aes(fct_rev(fct_infreq(peak_name)), color = season, fill = season)) +
+  geom_bar() +
+  coord_flip() +
+  scale_fill_viridis_d() +
+  scale_color_viridis_d() +
+  labs(
+    y = "Number expeditions", 
+    x = NULL,
+    title = "The 15 most popular peaks stacked by season of expedition") +
+  theme_light() +
+  theme(
+    legend.position = "bottom"
+  )
+
 
 ```
 
@@ -45,7 +78,31 @@ Notes:
 -   The line size is 1.2, the colors are from the brewer "Dark2" palette. The theme is set to minimal.
 
 ```{r}
+dataset2 <- tt_load("2019-02-19")
+phd <- dataset2$phd_by_field 
 
+phd_years <- phd |> 
+  group_by(year, broad_field) |>
+  mutate(n_phds_total = sum(n_phds, na.rm = TRUE)) |>
+  ungroup()
+
+print(phd_years)
+
+ggplot(phd_years, aes(year, n_phds_total, color = broad_field)) +
+  geom_line(size = 1.2) +
+  scale_color_brewer(palette = "Dark2") +
+  scale_x_continuous(breaks = scales::pretty_breaks()) +
+  scale_y_continuous(labels = scales::comma_format()) +
+  theme_minimal() +
+  labs(
+    x = NULL,
+    y = NULL,
+    title = "Number of awareded Ph.D-s in the US by year",
+    color = "Broad field"
+  ) 
+
+scales::comma
+ 
 ```
 
 ## Task 3: Commute in the US
@@ -59,5 +116,40 @@ Notes:
 -   The point size is 2, . The theme is set to light.
 
 ```{r}
+dataset3 <- tt_load("2019-11-05")
+commute <- dataset3$commute
+
+print(commute)
+
+commute_state <- commute |>
+  pivot_wider(
+    id_cols = c(city, state_abb, state_region),
+    names_from = mode,
+    values_from = n
+  )
+
+commute_state <- commute_state |>
+  group_by(state_abb) |>
+  mutate(bike_total = sum(Bike, na.rm = TRUE)) |>
+  ungroup() |>
+  group_by(state_abb) |>
+  mutate(walk_total = sum(Walk, na.rm = TRUE)) |>
+   ungroup()
+
+commute_state
+
+ggplot(commute_state, aes(x = walk_total, y = bike_total, color = state_region)) +
+  geom_point(size = 2) +
+  geom_text(inherit.aes = FALSE, data = commute_state, aes(walk_total, bike_total, label = state_abb)) +
+  scale_x_log10(labels = scales::comma_format()) +
+  scale_y_log10(labels = scales::comma_format()) +
+  theme_light() +
+  labs(
+    x = "Number of ppl walking to work (log N)",
+    y = "Number of ppl biking to work (log N)",
+    title = "Title the number of people walking vs. biking to work in each USA state", 
+    color = "State region"
+  ) 
+
 
 ```

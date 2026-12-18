@@ -59,7 +59,19 @@ In your discussion of the findings, briefly interpret the results of the above a
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
 ```{r}
+knitr::opts_chunk$set(echo = TRUE)
+library(readxl)
+library(forcats)
+library(ggplot2)
+library(dplyr)
+library(modelsummary)
+library(performance)
+library(effectsize)
+library(lmerTest)
 
+data <- read_excel(path = "/Users/szonja/Documents/ELTE/MA/1.félév/elte-ppk-r-course-Fall-2026/data/assignment_3_dataset.xlsx")
+
+head(data)
 ```
 
 ## Data and model diagnostics 
@@ -69,7 +81,46 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+data 
+str(data)
 
+check_gender <- data |>
+  distinct(sex)
+check_gender
+# some values as woman instead of female
+
+ggplot(data, aes(pain)) +
+  geom_histogram()
+
+ggplot(data, aes(pain)) +
+  geom_histogram() +
+  facet_wrap(~ sex)
+
+ggplot(data, aes(pain, age, color = sex)) +
+  geom_point()
+
+data |>
+  group_by(sex) |>
+  summarise(mean(pain), median(pain))
+
+data |>
+  summarise(mean(age), median(age), min(age), max(age)) 
+
+data |>
+  summarise(mean(STAI_trait), median(STAI_trait), min(STAI_trait), max(STAI_trait))
+
+data |>
+  summarise(mean(pain_cat), median(pain_cat), min(pain_cat), max(pain_cat)) 
+
+data |>
+  summarise(mean(mindfulness), median(mindfulness),  min(mindfulness), max(mindfulness)) 
+# mindfulness has value above 6, whereas scores should be between 1 and 6
+
+data |>
+  summarise(mean(cortisol_saliva), median(cortisol_saliva), min(cortisol_saliva), max(cortisol_saliva))
+
+data |>
+  summarise(mean(cortisol_serum), median(cortisol_serum), min(cortisol_serum), max(cortisol_serum)) 
 ```
 
 #### Correct coding errors
@@ -77,6 +128,32 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+data <- data |>
+  mutate(sex = as.factor(sex))
+
+head(data)
+
+data <- data |>
+  mutate(sex = fct_recode(sex, "female" = "woman"))
+
+check_gender <- data |>
+  distinct(sex)
+check_gender
+
+data <- data |>
+  filter(mindfulness <= 6)
+
+data |>
+  summarise(mean(mindfulness), median(mindfulness),  min(mindfulness), max(mindfulness)) 
+# filtering out mindfulness values above 6
+
+data <- data |>
+  mutate(pain = if_else(pain == 50, 5, pain))
+# changing 50 to 5 in pain level
+
+ggplot(data, aes(pain, age, color = sex)) +
+  geom_point()
+# chenking whether it worked:D
 
 ```
 
@@ -86,7 +163,8 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
-
+complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + cortisol_saliva, data = data)
+summary(complex_model)
 ```
 
 #### Checking for influential outliers
@@ -94,7 +172,8 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
-
+check_outliers(complex_model)
+# no outliers detected
 ```
 
 #### Checking assumptions
@@ -102,19 +181,23 @@ Check for outlier values in the model.
 Check the normality assumption.
 
 ```{r}
-
+check_normality(complex_model)
+# residuals are normallz distributed
 ```
 
 Check the linearity assumption.
 
 ```{r}
+plot(complex_model, which = 1)
 
+# slight curve on the plot
 ```
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
-
+check_heteroscedasticity(complex_model)
+# error variance appears to be homoscedacric 
 ```
 
 Check the multicollinearity assumption.
@@ -126,7 +209,9 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
+check_collinearity(complex_model)
 
+# moderate correlation for cortisol_serum (VIF = 6.05) and coritsol_salvia (VIF = 6.63)
 ```
 
 ### Making decision based on model diagnostics
@@ -134,13 +219,17 @@ http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
+# droping cortisol_salvia due to high VIF values, based on the description providedat the beginning cortisol_serum is considered more reliabile
 
+updated_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum, data = data)
+summary(updated_complex_model)
 ```
 
 #### Checking outliers of the updated model
 
 ```{r}
-
+check_outliers(updated_complex_model)
+# no outliers detected
 ```
 
 #### Checking assumptions of the updated model
@@ -148,25 +237,33 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 Normality assumption
 
 ```{r}
+check_normality(updated_complex_model)
 
+# residuals appear as normally distributed 
 ```
 
 Linearity assumption
 
 ```{r}
+plot(updated_complex_model, which = 1)
 
+# slight curve
 ```
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
+check_heteroscedasticity(updated_complex_model)
 
+# Error variance appears to be homoscedastic 
 ```
 
 Multicollinearity assumption
 
 ```{r}
+check_collinearity(updated_complex_model)
 
+# all VIF values are under 2
 ```
 
 ## Model comparison
@@ -174,18 +271,38 @@ Multicollinearity assumption
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+simple_model <- lm(pain ~ age + sex, data = data)
+summary(simple_model)
+standardize_parameters(simple_model)
+model_performance(simple_model)
 
+# report of the simple model: the simple model turned out to be significant overall: F(2, 156)=6.815, p < 0.001, the model explained 6.9% of pain variance (adjusted R-squared =  0.069).
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+updated_complex_model <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum, data = data)
+summary(updated_complex_model)
+standardize_parameters(updated_complex_model)
+model_performance(updated_complex_model)
 
+# report of the updated complex model: the updated complex model was not statistically significant based on the results: F(6, 152)=11.01, p = 0.250, the model would explain 31.2% of the pain`s variancce (adjusted R-squared = 0.312).
+
+# complex model`s regression equation: 
+# pain = 1.957 + -0.034 * age + 0.317 * sexmale + -0.013 * STAI_trait + 0.083 * pain_cat + -0.137 * mindfulness + 0.542 * cortisol_serum
 ```
 
 Compare the two models.
 
 ```{r}
+modelsummary(list(simple_model, updated_complex_model), statistic=c("p"="p.value", "["="conf.low", "]"="conf.high"), estimate = "{estimate}{stars}[{conf.low}{conf.high}]")
+# table format with tsatistic report
 
+anova(simple_model, updated_complex_model)
+
+# based on the anova test the complex model imrpoved the model`s fit significantly: F(4, 152)=14.788, p < 0.001. the first (simpler) model explains only a small amount of variance of pain`s variability (6.9%, adjusted R-squared =  0.069), the second (complex) model explains 31.2% variance of pain`s variability (adjusted R-squared = 0.312). for the complex model AIC = 530.8, for the simple model AIC = 575.1, smaller AIC values generally indicate better model.
+
+# adding more predictors to the model explains higher variance of pain`s variability. in the complex model, cortisol serum and pain catastrofising were significant positive predictors of pain level - indicating that higer cortisol serum and higher pain catastrofizing scores are associated with higer pain level. the interpretation of the results is that people who tend to overcatastrifze their pain and experiences, and tend to stress a lot (higher cortisol level) can percive higher levels of pain. health psyhologist would be needed to help reduce the patients` stress level and catastrofizing, which could result with better and less painful subjective experience of the surgery. 
 ```
 
