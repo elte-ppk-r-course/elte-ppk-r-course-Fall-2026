@@ -58,7 +58,13 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
+library(tidyverse)
+library(haven)
+library(lme4) # mixed modelhez
 
+# sav fájlok
+data_a <- read_sav("../data/assignment_4_dataset_A.sav")
+data_b <- read_sav("../data/assignment_4_dataset_B.sav")
 ```
 
 ## Exploratory data analysis
@@ -66,7 +72,14 @@ Read the datasets used in this assignment. Pay attention to the extensions of th
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+glimpse(data_a)
+summary(data_a)
+table(data_a$sex)
+table(data_a$hospital)
 
+glimpse(data_b)
+summary(data_b)
+table(data_b$sex)
 ```
 
 ## Correct coding errors
@@ -74,6 +87,40 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+# masolat, eredeti is megmarad
+data_a_clean <- data_a
 
+# "Male" -> "male"
+data_a_clean$sex[data_a_clean$sex == "Male"] <- "male"
+
+# negativ household_income -> NA
+data_a_clean$household_income[data_a_clean$household_income < 0] <- NA
+
+# ellenőrzés
+table(data_a_clean$sex)
 ```
 
+
+```{r}
+mod_mixed <- lmer(
+  pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + (1 | hospital),
+  data = data_a_clean
+)
+
+summary(mod_mixed)
+confint(mod_mixed)
+```
+
+
+```{r}
+MuMIn::r.squaredGLMM(mod_mixed)
+
+pred_b <- predict(mod_mixed, newdata = data_b, re.form = NA)
+rss <- sum((data_b$pain - pred_b)^2)
+tss <- sum((data_b$pain - mean(data_b$pain))^2)
+r2_b <- 1 - (rss / tss)
+r2_b
+```
+Discussion: On dataset A, the fixed effects explained about 32% of the variance in pain (marginal R² = 0.317), and including the hospital random intercept brought this up to around 44% (conditional R² = 0.436). When I used the same model to predict pain in dataset B without refitting it, R² was 0.350, which is pretty close to the marginal R² from dataset A. So the predictors seem to hold up decently on new data.
+
+Compared to Assignment 3, serum cortisol stayed a clear positive predictor, while age and mindfulness turned out clearly negative here (their 95% CIs didn't cross zero). On the other hand, pain catastrophizing was no longer clearly different from zero. Accounting for hospital differences and having a slightly larger sample probably explains most of that shift.
