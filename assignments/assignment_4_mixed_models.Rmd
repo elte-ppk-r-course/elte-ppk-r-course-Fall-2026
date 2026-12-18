@@ -9,6 +9,9 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(haven)
+library(lme4)
+library(MuMIn)
 ```
 
 # Introduction
@@ -58,7 +61,12 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
-
+data_A <- read_sav(here::here("data", "assignment_4_dataset_A.sav"))
+data_B <- read_sav(here::here("data", "assignment_4_dataset_B.sav"))
+head(data_A)
+head(data_B)
+View(data_A)
+View(data_B)
 ```
 
 ## Exploratory data analysis
@@ -66,7 +74,20 @@ Read the datasets used in this assignment. Pay attention to the extensions of th
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
-
+# Data A
+summary(data_A)
+data_A %>% count(sex)
+data_A %>% count(hospital)
+data_A %>%
+  select(pain, age, STAI_trait, pain_cat, mindfulness, cortisol_serum) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 30) +
+  facet_wrap(~ variable, scales = "free")
+# Data B
+summary(data_B)
+data_B %>% count(sex)
+data_B %>% count(hospital)
 ```
 
 ## Correct coding errors
@@ -74,6 +95,51 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+data_A <- data_A %>%
+  mutate(sex = dplyr::recode(sex, "Male" = "male"), 
+  household_income = if_else(household_income < 0, NA_real_, household_income),
+  sex = factor(sex),
+  hospital = factor(hospital))
+data_B <- data_B %>%
+  mutate(sex = factor(sex), hospital = factor(hospital))
+data_A %>% count(sex)
+summary(data_A$household_income)
 
 ```
 
+## Data analysis
+### Mixed model: data A
+```{r}
+mixed_m <- lmer(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + (1 | hospital), data = data_A)
+summary(mixed_m)
+confint(mixed_m)
+```
+
+| Predictor      | B (mixed, data A) | 95% CI (mixed)  | B (Assignment 3) | 95% CI (Assignment 3) |
+|----------------|-------------------|-----------------|------------------|-----------------------|
+| (Intercept)    | 3.50              | [0.84, 6.20]    | 1.94             | [-1.42, 5.31]         |
+| age            | -0.05             | [-0.09, -0.02]  | -0.03            | [-0.08, 0.01]         |
+| sex (male)     | 0.30              | [-0.07, 0.67]   | 0.32             | [-0.10, 0.74]         |
+| STAI_trait     | 0.00              | [-0.04, 0.05]   | -0.01            | [-0.07, 0.04]         |
+| pain_cat       | 0.04              | [-0.02, 0.09]   | 0.08             | [0.03, 0.14]          |
+| mindfulness    | -0.26             | [-0.46, -0.07]  | -0.14            | [-0.39, 0.11]         |
+| cortisol_serum | 0.61              | [0.39, 0.83]    | 0.54             | [0.30, 0.79]          |
+
+``` {r}
+# R2
+r.squaredGLMM(mixed_m)
+```
+Variance components: random intercept (hospital) = 0.31, residual = 1.49. The fixed effects explained 31.7% of the variance in pain (marginal R² = 0.317), and fixed and random effects together explained 43.6% (conditional R² = 0.436).
+
+### Data B prediction
+``` {r}
+pred_B <- predict(mixed_m, newdata = data_B, re.form = NA)
+RSS <- sum((data_B$pain - pred_B)^2)
+TSS <- sum((data_B$pain - mean(data_B$pain))^2)
+R2_B <- 1 - RSS / TSS
+R2_B
+```
+The fixed-effect coefficients of the model fitted on data A were used to predict pain in data B. The variance explained in data B was R² = .350, which was comparable to the marginal R² (.317) and lower than the conditional R² (.436) obtained on data A.
+
+## Discussion
+The findings indicate that the direction of all coefficients was the same as in the final model of Assignment 3 (complex_m2), except for trait anxiety (change from -0.01 to 0.00). Serum cortisol remained the strongest predictor (B = 0.61 vs. 0.54). Pain catastrophizing was no longer significant, as 95% CI included 0. However, age and mindfulness became significant predictors. These differences may be explain by the sampling variability, as the data came from a new and slightly larger sample of patients. Moreover, this model also takes into account the clustering of patients within hospitals, meaning that patients are more similar to each other within hospitals. Including hospital as a random effect increased the explained variance from 31.7% (marginal R² = .317) to 43.6% (conditional R² = .436), indicating that accounting for clustering was important. The variance explained in data B (R² = .350) was comparable to the marginal R² on data A (.317), indicating that the fixed effects generalize well to new hospitals.
