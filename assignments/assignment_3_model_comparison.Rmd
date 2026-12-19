@@ -59,7 +59,10 @@ In your discussion of the findings, briefly interpret the results of the above a
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
 ```{r}
-
+library(readxl)
+pain <- read_excel(here::here("data", "assignment_3_dataset.xlsx"))
+library(tidyverse)
+library(car)
 ```
 
 ## Data and model diagnostics 
@@ -69,7 +72,16 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
-
+glimpse(pain)
+summary(pain)
+pain %>% count(sex)
+pain %>%
+  select(pain, age, STAI_trait, pain_cat, mindfulness,
+         cortisol_serum, cortisol_saliva) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 30) +
+  facet_wrap(~ variable, scales = "free")
 ```
 
 #### Correct coding errors
@@ -77,7 +89,12 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
-
+pain_data <- pain %>%
+    mutate(sex = dplyr::recode(sex, "woman" = "female")) %>%
+  filter(pain <= 10, mindfulness <= 6) %>%
+  mutate(sex = factor(sex))
+summary(pain_data)
+nrow(pain_data)
 ```
 
 ### Model diagnostics
@@ -86,7 +103,8 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
-
+complex_m <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum + cortisol_saliva, data = pain_data)
+summary(complex_m)
 ```
 
 #### Checking for influential outliers
@@ -94,27 +112,40 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
-
+plot(complex_m, which = 4)
+pain_data <- pain_data %>%
+  mutate(cooks_d = cooks.distance(complex_m))
+pain_data %>% filter(cooks_d > 4 / nrow(pain_data)) %>%
+  select(ID, pain, cooks_d)
+pain_data %>% filter(cooks_d > 1)
 ```
+No participant had a Cook's distance above 1, so no cases were excluded.
 
 #### Checking assumptions
 
 Check the normality assumption.
 
 ```{r}
-
+# Q-Q plot:
+plot(complex_m, which = 2)
+# Histogram of residuals
+hist(residuals(complex_m), breaks = 20)
+# Sharpiro-Wilk
+shapiro.test(residuals(complex_m))
 ```
+Shapiro-Wilk test: W = 0.99, p = .45
 
 Check the linearity assumption.
 
 ```{r}
-
+residualPlots(complex_m)
 ```
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
-
+plot(complex_m, which = 3)
+ncvTest(complex_m)
 ```
 
 Check the multicollinearity assumption.
@@ -126,7 +157,7 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
-
+vif(complex_m)
 ```
 
 ### Making decision based on model diagnostics
@@ -134,13 +165,19 @@ http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
-
+# cortisol serum x saliva correlation
+cor(pain_data$cortisol_serum, pain_data$cortisol_saliva)
+# model without cortisol_saliva
+complex_m2 <- lm(pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum, data = pain_data)
+summary(complex_m2)
 ```
+Due to high VIF values (>5) for both cortisol measures, cortisol saliva was removed, as serum corisol is considered more reliable.
 
 #### Checking outliers of the updated model
 
 ```{r}
-
+plot(complex_m2, which = 4)
+max(cooks.distance(complex_m2))
 ```
 
 #### Checking assumptions of the updated model
@@ -148,25 +185,27 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 Normality assumption
 
 ```{r}
-
+plot(complex_m2, which = 2)
+shapiro.test(residuals(complex_m2))
 ```
 
 Linearity assumption
 
 ```{r}
-
+residualPlots(complex_m2)
 ```
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
-
+plot(complex_m2, which = 3)
+ncvTest(complex_m2)
 ```
 
 Multicollinearity assumption
 
 ```{r}
-
+vif(complex_m2)
 ```
 
 ## Model comparison
@@ -174,18 +213,61 @@ Multicollinearity assumption
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
-
+library(lm.beta)
+simple_m <- lm(pain ~ age + sex, data = pain_data)
+summary(simple_m)
+confint(simple_m) 
+summary(lm.beta(simple_m))
 ```
+
+**Simple model** (pain ~ age + sex): adj. R² = 0.069, F(2, 155) = 6.78, p = .002
+
+| Predictor   | B      | 95% CI           | Beta   | p      |
+|-------------|--------|------------------|--------|--------|
+| (Intercept) | 8.31   | [6.43, 10.19]    |        | < .001 |
+| age         | -0.08  | [-0.13, -0.04]   | -0.28  | < .001 |
+| sex (male)  | 0.13   | [-0.33, 0.59]    | 0.04   | .573   |
+
+
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
-
+summary(complex_m2)
+confint(complex_m2)
+summary(lm.beta(complex_m2))
 ```
+
+**Complex model** (pain ~ age + sex + STAI_trait + pain_cat + mindfulness + cortisol_serum) adj. R² = 0.312, F(6, 151) = 12.85, p < .001
+
+| Predictor      | B      | 95% CI          | Beta   | p      |
+|----------------|--------|-----------------|--------|--------|
+| (Intercept)    | 1.94   | [-1.42, 5.31]   |        | .255   |
+| age            | -0.03  | [-0.08, 0.01]   | -0.11  | .151   |
+| sex (male)     | 0.32   | [-0.10, 0.74]   | 0.10   | .140   |
+| STAI_trait     | -0.01  | [-0.07, 0.04]   | -0.04  | .626   |
+| pain_cat       | 0.08   | [0.03, 0.14]    | 0.26   | .004   |
+| mindfulness    | -0.14  | [-0.39, 0.11]   | -0.09  | .284   |
+| cortisol_serum | 0.54   | [0.30, 0.79]    | 0.36   | < .001 |
+
+Regression equation of the complex model:
+
+pain = 1.945 − 0.034 × age + 0.316 × sex(male) − 0.013 × STAI_trait + 0.083 × pain_cat − 0.136 × mindfulness + 0.543 × cortisol_serum
+
+(sex(male) = 1 for men, 0 for women)
+
 
 Compare the two models.
 
 ```{r}
+# AIC
+AIC(simple_m)
+AIC(complex_m2)
 
+#F-test
+anova(simple_m, complex_m2)
 ```
+The simple model explained 6.9% of the variance in pain (adj. R² = 0.069), while the more complex model explained 31.2% (adj. R² = 0.312). The more complex model had a lower AIC (528.53 vs. 572.48), and the model comparison test showed it fit significantly better, F(4, 151) = 14.70, p < .001
 
+## Discussion
+Based on the findings, adding psychological and hormonal variables (anxiety, pain catastrophizing, mindfullness and serum cortisol) to age and sex substantially improved the prediction of postoperative pain. The percentage of variance explained by the model rose from 6.9% to 31.2%. Moreover, the complex model showed a lower AIC than the simple model (528.53 vs. 572.48) and explained significantly more variance in pain, F(4, 151) = 14.70, p < .001. Serum cortisol (β = 0.36) and pain catastrophizing (β = 0.26) were the only significant unique predictors, indicating that higher stress hormone levels and a stronger tendency to catastrophize are associated with more pain. Trait anxiety and mindfulness did not contribute uniquely. Age, which was significant in the simple model, lost significance once these variables were included.
