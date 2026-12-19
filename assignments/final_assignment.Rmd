@@ -1,0 +1,573 @@
+---
+title: "Statistical Programming Final Assignment"
+author: "Endre Csikós M2GEGE"
+date: "2026.12.18"
+output: html_document
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+# Setup and requirements
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+
+```
+
+**The final project must be an RMarkdown (or Quarto) document and must
+contain the following elements:**
+
+- Reproducible data reading (preferably from the web)
+
+- Proper textual explanations, and commented code
+
+- Exploratory data analysis with useful visualizations
+
+- Testing of hypothesis by building statistical model(s)
+
+- Verifying that statistical tests are reliable and valid (e.g. residual
+  diagnostics, assumption checks)
+
+- Make sure that all code chunks (including the first) is visible (I.e.,
+  set the echo = TRUE) - The repo must contain a knitted HTML. It is
+  even better if you submit a github page.
+
+For the purpose of this task I chose the carbon emissions dataset, which
+can be found
+[here](https://github.com/rfordatascience/tidytuesday/blob/main/data/2024/2024-05-21/readme.md#carbon-majors-emissions-data).
+
+```{r load_packages, include = FALSE, message = TRUE, warning = TRUE}
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+tuesdata <- tidytuesdayR::tt_load('2024-05-21')
+rdat <- as.data.frame(tuesdata$emissions)
+```
+
+# Data Exploration (EDA)
+
+*Variable information*
+
+| variable | class | description |
+|------------------------|------------------------|------------------------|
+| year | double | The year of the data point |
+| parent_entity | character | The entity to whom the emissions are traced to |
+| parent_type | character | The type of parent_entity. Can be one of: investor-owned company, state-owned entity, nation state. |
+| commodity | character | Specifies which commodity the production refers to: Oil and NGL, Natural Gas, Anthracite Coal, Bituminous Coal, Lignite Coal, Metallurgical Coal, Sub-Bituminous Coal, Thermal Coal, or Cement. |
+| production_value | double | The quantity of production |
+| production_unit | character | The unit of production (Oil & NGL - million barrels, Natural Gas - billion cubic feet, Coal - million tonnes, Cement - million tonnes CO2 (see methodology for explanation)). Units - Billion cubic feet per year (Bcf/yr), Million barrels per year (Million bbl/yr), or Million tonnes per year (Million tonnes/yr) |
+| total_emissions_MtCO2e | double | The total emissions traced to the 'parent_entity' in the 'year'. Units - million tonnes of carbon dioxide equivalent (MtCO2e). |
+
+```{r EDA, include=FALSE}
+head(rdat)
+str(rdat)
+summary(rdat)
+```
+
+EDA suggest that the following columns should be recoded into factors:
+
+- parent_entity
+
+- parent_type
+
+- commodity
+
+- production_unit
+
+```{r Recode variables to factors, include=FALSE}
+emissions <- rdat %>% 
+  mutate(
+    parent_entity = as.factor(parent_entity),
+    parent_type = as.factor(parent_type),
+    commodity = as.factor(commodity),
+    production_unit = as.factor(production_unit)
+  )
+summary(emissions)
+head(emissions[order(emissions$total_emissions_MtCO2e, decreasing = T),],n=20) #Kína mint nemzeti bitumenes szénből származó kibocsájtása volt a legmagasabb
+emissions %>% 
+  filter(year >= 2017) %>% 
+  arrange(desc(total_emissions_MtCO2e)) %>% 
+  head(n=20) %>% 
+  arrange(desc(year)) # ha utóbbi 5 évre szűkítjük, akkor a legmagasabb kibocsájtók között felbukkannak mások is.
+emissions %>% 
+  select(year, total_emissions_MtCO2e) %>% 
+  group_by(year) %>% 
+  summarize(mean_MtCO2e = mean(total_emissions_MtCO2e)) %>% 
+  ggplot(aes(x=year,y=mean_MtCO2e))+geom_point()+theme_classic()+labs(title="Mean emission per year", y = "Mean emission")
+```
+
+Upon examining the recoded variables there doesn't seem to be any coding
+errors thus we proceed to exploratory data analysis (EDA)
+
+# EDA
+
+## Data Distributions
+
+### Number of reports per year
+
+```{r years num of data, echo=FALSE}
+emissions %>% 
+  group_by(year) %>% 
+  summarize(n=n()) %>% 
+  ggplot(aes(x=year,y=n))+geom_line()+theme_classic()+scale_x_continuous(breaks = seq(1854,2050,5))+geom_smooth(method = "gam", alpha = 0.05, linewidth = 0.5)+labs(title="Number of observations per year", x = "Years",y = "Number of observations") + theme(axis.text.x = element_text(angle = 90), panel.grid.major.y = element_line(linetype = 3)) + scale_y_continuous(breaks = seq(0,300,10))
+```
+
+Here we can see that the number of observations were increasing almost
+every year from the early XX. century. We can notice at least 2
+important inflection points: one around 1944 and the other around 2009.
+The current database doesn't allow us to explore the origin of this
+further.
+
+```{r include=FALSE}
+#szerintem magát az ábrát ne tegyük bele, végül nem lesz túl informatív
+entity_year_counts <- emissions %>%
+  count(year, parent_entity, name = "n_reports")
+entity_year_counts %>% 
+  group_by(year) %>% 
+  summarise(n=n(), mean_reports = mean(n_reports), min_reports=min(n_reports), max_reports=max(n_reports), median_reports = median(n_reports))
+entity_year_counts %>%
+  mutate(nrepjit = n_reports + rnorm(n = nrow(entity_year_counts), mean = 0, sd = 0.008)) %>% 
+  ggplot(aes(x=year,y=nrepjit,group=parent_entity))+geom_point()+labs(x="year", y = "Number of reports")+scale_x_continuous(breaks=seq(1850,2020,5))+theme(axis.text.x = element_text(angle=90))+geom_line(alpha=0.8, aes(color=parent_entity))+guides(color = "none")
+
+```
+
+### Reporting and entity types
+
+```{r echo=FALSE}
+firsts <- emissions %>%
+  filter(parent_type == "Nation State") %>% 
+  arrange(year) %>% 
+  select(year, parent_type, parent_entity) %>% 
+  group_by(year,parent_entity) %>%
+  count(year, parent_entity, name = "reports_per_entity") %>% 
+  arrange(year) %>% 
+  head(50)
+entity_type <- emissions %>% 
+  group_by(year, parent_type) %>% 
+  count(year, parent_entity, name = "n_reports") %>% 
+  group_by(year, parent_type) %>% 
+  summarise(mean=mean(n_reports),min=mean(n_reports),max=mean(n_reports),median=mean(n_reports))
+ggplot(data=entity_type, aes(x=year,group=parent_type))+geom_line(aes(color=parent_type, y = mean))+scale_x_continuous(breaks=seq(1850,2020,5))+scale_x_continuous(breaks=seq(1850,2020,5))+theme(axis.text.x = element_text(angle=90))
+
+  
+```
+
+- The first country to report were a former Soviet Union state from
+  1900, followed by Poland from 1913 and then China from 1928. We can
+  also observe that there is a difference in reporting regimes between
+  parent types, namely that nation states have a higher reporting rate
+  per year compared to inverstor-owned companies.
+
+  - There seems to be a dip between 1920 and 1945 in the mean number of
+    reports of the nation states.
+
+```{r echo=FALSE}
+emissions %>%
+  filter(parent_type == "Nation State") %>% 
+  arrange(year) %>% 
+  select(year, parent_type, parent_entity) %>% 
+  group_by(year,parent_entity) %>%
+  count(year, parent_entity, name = "reports_per_entity") %>% 
+  arrange(year) %>% 
+  filter(year >=1920 & year <= 1945) %>% 
+  mutate(rjit = reports_per_entity + rnorm(n=n(), mean = 0, sd = 0.05)) %>% 
+  ggplot(aes(x=year,y=rjit, group=parent_entity))+theme_classic()+geom_point(aes(shape=parent_entity))+geom_line(aes(color=parent_entity))+labs(title = "Parent entities and number of yearly reports\n1920-1945", x = "Years", y = "Yearly number of reports")+scale_color_discrete(name = "Parent entities")
+```
+
+The observed drop in the mean number of reports for the nation states
+was not from any change in the number of reports, but the appearance of
+the yearly Chinese cement report.
+
+## Emission data
+
+### Mean emission
+
+```{r echo=FALSE}
+emissions %>% 
+  group_by(year) %>% 
+  summarize(sum=sum(total_emissions_MtCO2e)) %>% 
+  ggplot(aes(x=year,y=sum))+geom_line()+theme_classic() + labs(x="Year",y="Sum total_emissions_MtCO2e", title = "Yearly sum total_emissions_MtCO2e")+scale_x_continuous(breaks = seq(1840,2024,5))+theme(axis.text.x = element_text(angle=90), panel.grid.major.x = element_line(linetype = 3))+scale_y_continuous(breaks=seq(0,200,10))
+```
+
+- Here we can see the yearly sum total_emissions_MtCO2e. We can observe
+  4 major troughs in the following periods: 1944-46, 1962-64, 1982-86,
+  1992-2004. Since the emission values are mostly derived from the
+  production value, unit and the commodity type, emission here is more
+  likely a reflection of economy. Most probable historical context are:
+
+- **1944-46 late- and early post-war disruptions**
+
+```{r echo=FALSE}
+knitr::include_graphics("images/Bundesarchiv_Bild_183-B0527-0001-753,_Krefeld,_Hungerwinter,_Demonstration.jpg")
+```
+
+*The hunger-winter of 1947. Thousands protest against the disastrous
+food situation. The sign says "We want coal. We want bread." (31 March
+1947).*
+
+- 1973 OPEC [oil embargo](https://en.wikipedia.org/wiki/1973_oil_crisis)
+
+```{r echo=FALSE}
+knitr::include_graphics("https://media.npr.org/assets/img/2013/10/16/ap7306010161-867b9a50a61b79025b8c0477936be9273996a8f6.jpg?s=300&c=85&f=webp")
+```
+
+*Leon Mill spray-paints a sign outside his Phillips 66 station in
+Perkasie, Pa., in 1973 to let his customers know he's out of gas.*
+
+- 1979 Iranian Revolution / [second oil
+  shock](https://en.wikipedia.org/wiki/1979_oil_crisis)
+
+```{r echo=FALSE}
+knitr::include_graphics("images/oil_shock_1978_79_1_720x450.jpg")
+```
+
+*May 9, 1979: Cars line up outside a filling station on the first day of
+gas rationing imposed on nine California counties following the
+revolution in Iran that caused a shortage of crude oil.*
+
+- 1990-93 [Dissolution of the
+  USSR](https://en.wikipedia.org/wiki/Dissolution_of_the_Soviet_Union)
+
+```{r echo=FALSE}
+knitr::include_graphics("images/Untitled.png")
+```
+
+*Russian Pres. Boris Yeltsin (cener) on an armored vehicle in front of
+the White House in Moscow with supporters holding a Russian Federation
+flag, August 19, 1991.*
+
+- 2008 [global financial
+  crisis](https://en.wikipedia.org/wiki/2008_financial_crisis)
+  (noticeable only as a brief shoulder on the plot)
+  
+```{r echo=FALSE}
+knitr::include_graphics("images/Lehman_Brothers_Times_Square_by_David_Shankbone.jpg")
+```
+
+*The bankruptcy of Lehman Brothers (headquarters pictured), the fourth-largest U.S. investment bank (behind Goldman Sachs, Morgan Stanley, and Merrill Lynch), on September 15, 2008, is often considered the climax of the 2008 financial crisis.*
+
+- 2020 [COVID-19 economical
+  recession](https://en.wikipedia.org/wiki/COVID-19_recession)
+  
+```{r echo=FALSE}
+knitr::include_graphics("images/Collage_of_impact_on_tourism_by_comparison_same_street_of_Paharganj_during_2017_and_during_COVID_19_pandemic_in_2020.jpg")
+```
+*A street in Paharganj, India in October 2017 (L) and in April 2020 (R)*
+
+```{r echo=FALSE}
+emissions %>% 
+  group_by(year) %>% 
+  summarize(mean=mean(total_emissions_MtCO2e)) %>% 
+  ggplot(aes(x=year,y=mean))+geom_line()+theme_classic() + labs(x="Year",y="Mean total_emissions_MtCO2e", title = "Yearly mean total_emissions_MtCO2e")+scale_x_continuous(breaks = seq(1840,2024,5))+theme(axis.text.x = element_text(angle=90))+scale_y_continuous(breaks=seq(0,200,10))
+```
+
+If we compare this with the yearly mean emissions, we can infer that the
+dip during the second world war is a combination of wartime upturn (mean
+number of reports increased, while mean emission decreased more than
+total sum emission).
+
+### Emission and production
+
+Next we are going to explore the relationship of emission and production
+quantity along different commodities. To catch global trends and account
+for the differing scales between the two variables, we are gong to
+calculate z-scores.
+
+```{r echo=FALSE}
+colors_plot <- c("sum_production" = "grey","sum_emission" = "red")
+z_emission <- emissions %>% 
+  mutate(z_emission = (total_emissions_MtCO2e-mean(total_emissions_MtCO2e))/sd(total_emissions_MtCO2e),
+         z_production = (production_value-mean(production_value))/sd(production_value)) %>% 
+  group_by(year) %>% 
+  summarize(mean_emission = mean(z_emission),mean_production = mean(z_production))
+z_emission_long <- z_emission %>% 
+  pivot_longer(!year, values_to = "vals", names_to = "labels")
+
+ggplot(z_emission_long, aes(x=year,y=vals,fill=labels))+geom_col(alpha=0.5, position = "identity")
+
+emissions %>% 
+  mutate(z_emission = (total_emissions_MtCO2e-mean(total_emissions_MtCO2e))/sd(total_emissions_MtCO2e),
+         z_production = (production_value-mean(production_value))/sd(production_value)) %>% 
+  group_by(year,commodity) %>% 
+  ggplot(aes(x=year))+geom_col(aes(y=z_production))
+
+# nem lesz jó, valamilyen faceted kellene long formatban
+
+yearly_totals <- emissions %>%
+  group_by(commodity, production_unit, year) %>%
+  summarize(
+    sum_emissions = sum(total_emissions_MtCO2e, na.rm = TRUE),
+    sum_production = sum(production_value, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+base_1960 <- yearly_totals %>%
+  filter(year == 1960) %>%
+  select(commodity, production_unit, base_em = sum_emissions, base_prod = sum_production)
+
+emissions_long <- yearly_totals %>%
+  inner_join(base_1960, by = c("commodity", "production_unit")) %>%
+  mutate(
+    idx_emissions = (sum_emissions / base_em) * 100,
+    idx_production = (sum_production / base_prod) * 100
+  ) %>%
+  select(year, commodity, production_unit, idx_emissions, idx_production) %>%
+  pivot_longer(
+    cols = c(idx_emissions, idx_production),
+    names_to = "series",
+    values_to = "index_1960"
+  )
+
+ggplot(emissions_long, aes(x = year, y = index_1960, color = series)) +
+  geom_hline(yintercept = 100, linetype = "dashed", color = "grey60") +
+  geom_vline(xintercept = 1960, linetype = "dotted", color = "grey60") +
+  geom_line(linewidth = 0.8) +
+  facet_wrap(~ commodity + production_unit, scales = "free") +
+  labs(title = "Emissions vs. production indexed to 1960",x = "Year",y = "Index (1960 = 100)",color = NULL) + theme_classic() + scale_color_discrete(name = "Values",labels = c("Emission indexed","Production indexed"))
+
+```
+On these faceted plots we can observe highly different patterns of productions and emissions. Make note of the perfect fit of the emission and production, which again shows us that emission values are calculated from commodity type and production value. Cement is the only commodity that shows some difference between the two indexed values, prompting the further exploration of this relationship. This also hints us that probably there won't be a one-size-fits-all slope for the different commodities.
+
+```{r echo=FALSE}
+emissions %>% 
+  filter(commodity == "Cement") %>% 
+  group_by(year, parent_entity) %>% 
+  mutate(ratio = total_emissions_MtCO2e/production_value) %>% 
+  summarize(mean_ratio = mean(ratio)) %>% 
+  mutate(mean_ratio = mean_ratio + rnorm(n(),0,0.009)) %>% 
+  ggplot(aes(x=year,y=mean_ratio,color=parent_entity))+geom_point()+geom_line()+theme_classic()+labs(x="Year",y="Mean\ntotal_emissions_MtCO2e/production_value", title = "Cement producing entities\nMean emission-production ratio by year with jittered values")+ 
+  scale_color_discrete(name = "Parent entity")
+```
+- Most of the cement-producing commodities seem to follow a highly irregular, but similar pattern. The exception is China, which has a steady 0.5 mean emission/production ratio. Ratios are jittered for better clarity.
+
+```{r}
+emissions %>% 
+  filter(parent_entity == "Taiheiyo Cement") %>% 
+  group_by(year) %>% 
+  summarize(mean_emission = mean(total_emissions_MtCO2e), mean_production = production_value) %>% 
+  pivot_longer(!year, names_to = "labels", values_to = "vals") %>% 
+  ggplot(aes(x=year, y = vals, color = labels)) + 
+  geom_line() + 
+  theme_classic() + 
+  labs(x = "Year",y="Mean emission - MtCO2e\nMean production - Million Tonnes CO2", title = "Taiheiyo Cement company\nYearly mean emission vs mean production quantity") + 
+  scale_color_discrete(name = "Variables", labels = c("Mean emission", "Mean productions"))
+```
+- One example of a the highly irregular patterns of ratios from the cement commodity. The pattern between 2010 and 2020 is most probably a reporting error.
+
+# Model building
+
+- Since our most important variable, total_emissions_MtCO2e is not a direct measurement, but a derivative of commodity type and production value, our models are not going to inform us about the connection of production and emission.
+
+- Our models will serve more of a data-autid purpose, mostly aimed at two questions:
+
+  - How tightly do commodity-specific conversion factors explain reported emissions?
+  
+  - Do ownership structure or time trends add meaningful explanatory power?
+  
+- To explore these questions, we are going to build three different multiple linear regression models:
+
+  - **Model 1** emission ~ production value. This model is going to be the baseline to which we are going to compare additional models. We expect bad model fit based on the faceted plot from EDA (no one-size-fits-all slope).
+  
+  - **Model 2** emission ~ production value * commodity. We allow each commodity to have separate intercept and conversion slope.
+  
+  - **Model 3** emission ~ production_value * commodity + parent_type + year. We add parent type to check for any differing accounting between parent types (eg. private and state-owned companies), and we add year to check for any temporal drift in accounting.
+  
+- We are going to build our 3 models in a step-wise manner, comparing standard ANOVA, AIC and BIC metrics to compare the model fit. We will additionally conduct standard lm() model diagnostics by examining relevant plots (Residuals vs. Fitted, Q-Q, Scale-Location, Cook's distance).
+
+## Model fitting
+
+```{r model building}
+
+emissions_clean <- emissions %>%
+filter(
+  !is.na(total_emissions_MtCO2e),
+  !is.na(production_value),
+  !is.na(commodity),
+  !is.na(parent_type),
+  !is.na(parent_entity),
+  !is.na(year)
+)
+
+# Model 1: base linear regression
+m1 <- lm(total_emissions_MtCO2e ~ production_value, data = emissions_clean)
+
+# Model 2: add mixed commodity
+m2 <- lm(total_emissions_MtCO2e ~ production_value * commodity, data = emissions_clean)
+
+# Model 3: add ownership and year
+m3 <- lm(total_emissions_MtCO2e ~ production_value * commodity + parent_type + year,
+         data = emissions_clean)
+
+# Compare models
+anova(m1, m2, m3)
+AIC(m1, m2, m3)
+BIC(m1, m2, m3)
+```
+
+```{r assumption checks}
+# diagnostic plotok
+par(mfrow = c(2, 2))
+plot(m3)
+par(mfrow = c(1, 1))
+
+# vif check
+m3_add <- lm(total_emissions_MtCO2e ~ production_value + commodity + parent_type + year,
+             data = emissions_clean)
+car::vif(m3_add)
+
+# heteroszkedaszticitás check
+lmtest::bptest(m3)
+
+# independence check
+emissions_clean$resid_m3 <- resid(m3)
+
+emissions_clean %>%
+  arrange(parent_entity, commodity, year) %>%
+  group_by(parent_entity, commodity) %>%
+  mutate(lag_resid = lag(resid_m3)) %>%
+  ungroup() %>%
+  summarise(lag1_autocorr = cor(resid_m3, lag_resid, use = "complete.obs"))
+```
+
+# Evaluation
+
+## Model evaluation
+
+- Comparing the model fits through the AIC and BIC values we can see
+  that model fit improved with the addition of commodity and its
+  interaction with production value. The addition of parent type and
+  year did not seem to enhance model fit meaningfully.
+
+- However, this is probably not a strong predictor effect, but reflects
+  findings from EDA regarding how variables relate to eachother.
+
+<!-- -->
+
+- Model 1 employed a universal slope across different measurement units
+  (`r paste(unname(unlist(unique(emissions$production_unit))), sep = ",")`)
+  leading to poor model fit. Since emission values are computed from
+  production quantities, giving separate slopes (Model 2) for the
+  different commodities reconstructed this commodity-specific formula.
+- Even though Model 3 was still significant based on the Breusch-Pagan
+  test, the slight decrease in AIC and BIC and the addition of only 3
+  degrees of freedom suggests that it doesn't contribute meaningfully to
+  our model. One additional caveat of using lm() was the fact that it
+  treats every yearly observation as independent, thus inflating the
+  F-statistic, contributing to a false positive effect.
+- Overall even though model 3 is statistically the best performing
+  model, ruling along parsimony favors choosing model 2.
+
+## Assumption checks
+
+```{r}
+par(mfrow = c(2, 2))
+plot(m3)
+par(mfrow = c(1, 1))
+```
+
+### Linearity check (violated)
+
+- Examining the linearity check (residuals vs fitted) shows us that
+  there are two random effects: one vertical pattern near 0 and a
+  horizontal-diagonal pattern, also near 0. These suggest that there
+  could be differences in emission slopes in one of the commodity
+  subgroups.
+
+```{r echo=FALSE}
+cat(paste(unique(emissions_clean[5317:5319,"parent_entity"])),emissions_clean[5317:5319,"total_emissions_MtCO2e"]/emissions_clean[5317:5319,"production_value"],"\n",sep=" ")
+```
+
+- Examining the specific rows affected, the specific company is from the
+  "cement" commodity. During our EDA we've seen that almost all of the
+  cement companies had an emission-production ratio of the same curve,
+  except for the single state parent_type, Chine (cement).
+
+```{r echo=FALSE}
+emissions_clean %>% 
+  filter(commodity == "Cement") %>% 
+  group_by(year, parent_entity) %>% 
+  ggplot(aes(x=year,y=production_value, fill = parent_entity))+geom_col(position="identity", alpha = 0.4)+theme_classic()+ 
+  labs(title="Cement entities' year production value", x = "Year", y = "Production value\nMillion Tonnes CO2")+ 
+  scale_fill_discrete(name = "Entities")+scale_x_continuous(breaks=seq(1950,2025,5))+theme(axis.text.x = element_text(angle=90))
+```
+
+- Plotting the output of the different entities makes it clear that
+  China (Cement) has by far the highest values throughout the years.
+  Since it is the only cement producing entity that has a fixed ratio of
+  0.50 throughout all of the years, most probably it has pulled the
+  regression slope towards 0.50, making the second highest producing
+  entity (Holcim Group) showing up on the residual plot. This also feeds
+  into the evaluation of our models, since it could provide additional
+  explanation about why year and parent_type were significant in
+  Model 3. **This shows us that repeating the analyses without China
+  (Cement) as a sensitivity analysis could be recommended**
+
+### Normality check (violated)
+
+- Examining the Q-Q plot the assumption of normal distribution seems
+  clearly violated.
+
+### Homoscedasticity (violated)
+
+- Examining the scale-location plot shows us a clear violation of equal
+  distribution of variance.
+
+### Cook's distance
+
+- Examining the Residuals vs Leverage plot shows us that neither one of
+  the observations have a Cook's distance of at least 0.5.
+
+## Sensitivity check
+
+As a sensitivity check we'll perform the model fitting again, leaving
+China (Cement) out.
+
+```{r echo=FALSE}
+no_china_cement <- emissions_clean %>% filter(parent_entity != "China (Cement)")
+
+m2_sens <- lm(total_emissions_MtCO2e ~ production_value * commodity, data = no_china_cement)
+m3_sens <- lm(total_emissions_MtCO2e ~ production_value * commodity + parent_type + year, data = no_china_cement)
+
+anova(m2_sens, m3_sens)
+```
+
+```{r}
+AIC(m2,m2_sens, m3,m3_sens)
+BIC(m2,m2_sens, m3,m3_sens)
+```
+
+```{r}
+# diagnostic plotok
+par(mfrow = c(2, 2))
+plot(m3_sens)
+par(mfrow = c(1, 1))
+
+# vif check
+m3_add_sens <- lm(total_emissions_MtCO2e ~ production_value + commodity + parent_type + year,
+             data = no_china_cement)
+car::vif(m3_add)
+
+# heteroszkedaszticitás check
+lmtest::bptest(m3_sens)
+
+# independence check
+no_china_cement$resid_m3 <- resid(m3_sens)
+```
+
+- Removing China (Cement) did not ameliorate the previous pattern of
+  assumption violations, however, lead to multiple observations crossing
+  Cook's distance thresholds. Apart from this, any additional benefits
+  of model 3 have diminshed (sum of squares gained 2.75 vs 237 from
+  before).
+
+# Conclusions
+
+- Since most of our assumption tests are violated, our models can only
+  be treated as descriptive audits without any formal inferential value.
+
+- Our models did help us to find a discrepancy between certain parent
+  types (nation state vs investor-owned producers in the cement
+  commodity), which inform us that single sloped models can't capture
+  patterns in the cement commodity, as probable there were two different
+  regimens for CO2 accounting.
