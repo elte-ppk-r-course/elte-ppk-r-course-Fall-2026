@@ -1,6 +1,6 @@
 ---
 title: "Assignment 3: Model comparison"
-author: "Marton Kovacs"
+author: "Andras Hoffer"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -59,7 +59,13 @@ In your discussion of the findings, briefly interpret the results of the above a
 Read the dataset used in this assignment. Pay attention to the extension of the datafile.
 
 ```{r}
+library(tidyverse)
+library(readxl)
 
+# Load the dataset
+data_dir <- if (dir.exists("data")) "data" else "../data"
+
+pain_data <- read_excel(file.path(data_dir, "assignment_3_dataset.xlsx"))
 ```
 
 ## Data and model diagnostics 
@@ -69,7 +75,46 @@ Read the dataset used in this assignment. Pay attention to the extension of the 
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+# Exploratory data analysis
+dim(pain_data)
+glimpse(pain_data)
+summary(pain_data)
 
+# Examine categorical values
+pain_data %>%
+  count(sex)
+
+# Check for missing values
+colSums(is.na(pain_data))
+
+# Check for duplicate participant IDs
+pain_data %>%
+  count(ID) %>%
+  filter(n > 1)
+
+# Count values outside the expected ranges
+pain_data %>%
+  summarize(
+    invalid_pain = sum(pain < 0 | pain > 10, na.rm = TRUE),
+    invalid_age = sum(age < 18, na.rm = TRUE),
+    invalid_STAI = sum(STAI_trait < 20 | STAI_trait > 80, na.rm = TRUE),
+    invalid_pain_cat = sum(pain_cat < 0 | pain_cat > 52, na.rm = TRUE),
+    invalid_mindfulness = sum(mindfulness < 1 | mindfulness > 6, na.rm = TRUE),
+    invalid_serum = sum(cortisol_serum < 0, na.rm = TRUE),
+    invalid_saliva = sum(cortisol_saliva < 0, na.rm = TRUE)
+  )
+# Identify observations containing invalid or inconsistent values
+pain_data %>%
+  filter(
+    pain < 0 | pain > 10 |
+    age < 18 |
+    STAI_trait < 20 | STAI_trait > 80 |
+    pain_cat < 0 | pain_cat > 52 |
+    mindfulness < 1 | mindfulness > 6 |
+    cortisol_serum < 0 |
+    cortisol_saliva < 0 |
+    !sex %in% c("female", "male")
+  )
 ```
 
 #### Correct coding errors
@@ -77,7 +122,34 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+# The previous data diagnostics revealed three coding errors:
+# - "woman" instead of "female"
+# - An invalid pain score (50)
+# - An invalid mindfulness score (6.22)
 
+# "woman" can be safely recoded as "female".
+# However, the two observations with invalid numerical scores
+# will be excluded because their correct values cannot be
+# reliably determined.
+
+pain_data_clean <- pain_data %>%
+  mutate(
+    sex = case_when(
+      sex == "woman" ~ "female",
+      TRUE ~ sex
+    )
+  ) %>%
+  filter(
+    pain >= 0 & pain <= 10,
+    mindfulness >= 1 & mindfulness <= 6
+  )
+
+# Verify the corrections
+dim(pain_data_clean)
+summary(pain_data_clean)
+
+pain_data_clean %>%
+  count(sex)
 ```
 
 ### Model diagnostics
@@ -86,7 +158,18 @@ If you find values in the dataset during the EDA, that are not correct based on 
 In order to test the more complex model for outliers and to test the assumptions first build the model.
 
 ```{r}
+# Convert sex into a factor with female as the reference category
+pain_data_clean <- pain_data_clean %>%
+  mutate(sex = factor(sex, levels = c("female", "male")))
 
+# Fit the initial complex linear regression model
+model_complex <- lm(
+  pain ~ age + sex + STAI_trait + pain_cat + 
+    mindfulness + cortisol_serum + cortisol_saliva,
+  data = pain_data_clean
+)
+
+summary(model_complex)
 ```
 
 #### Checking for influential outliers
@@ -94,7 +177,47 @@ In order to test the more complex model for outliers and to test the assumptions
 Check for outlier values in the model.
 
 ```{r}
+# Calculate Cook's distance
+cook_values <- cooks.distance(model_complex)
 
+# Determine the threshold
+cook_threshold <- 4 / nobs(model_complex)
+
+cook_threshold
+
+# Visualize Cook's distances
+plot(model_complex, which = 4)
+abline(h = cook_threshold, col = "red", lty = 2)
+
+# Identify potentially influential observations
+pain_data_clean %>%
+  mutate(cook_distance = cook_values) %>%
+  filter(cook_distance > cook_threshold) %>%
+  arrange(desc(cook_distance))
+
+# Further investigate potentially influential observations
+pain_data_clean %>%
+  mutate(
+    predicted_pain = fitted(model_complex),
+    std_residual = rstandard(model_complex),
+    leverage = hatvalues(model_complex),
+    cook_distance = cook_values
+  ) %>%
+  filter(cook_distance > cook_threshold) %>%
+  arrange(desc(cook_distance)) %>%
+  select(
+    ID, pain, predicted_pain,
+    std_residual, leverage, cook_distance
+  )
+
+# Twelve observations exceeded the Cook's distance threshold
+# of 4/n. However, the maximum Cook's distance was only 0.0633,
+# and none of these observations had an absolute standardized
+# residual greater than 3.
+
+# Therefore, no observations were excluded at this stage.
+# Their potential influence will be considered when evaluating
+# the final model.
 ```
 
 #### Checking assumptions
@@ -102,19 +225,70 @@ Check for outlier values in the model.
 Check the normality assumption.
 
 ```{r}
+# Examine the distribution of standardized residuals
+hist(
+  rstandard(model_complex),
+  breaks = 15,
+  main = "Distribution of standardized residuals",
+  xlab = "Standardized residuals"
+)
 
+# Examine the normal Q-Q plot
+plot(model_complex, which = 2)
+
+# Perform the Shapiro-Wilk normality test
+shapiro.test(residuals(model_complex))
+
+# The histogram shows an approximately bell-shaped distribution.
+# The Q-Q plot indicates that the standardized residuals
+# closely follow the theoretical normal quantiles,
+# with only minor deviations in the tails.
+
+# The Shapiro-Wilk test was not statistically significant
+# (W = 0.994, p = 0.788).
+
+# Taken together, these findings suggest that the normality
+# assumption is adequately met.
 ```
 
 Check the linearity assumption.
 
 ```{r}
+# Examine the linearity assumption
+plot(model_complex, which = 1)
 
+# Examine linearity for individual continuous predictors
+car::crPlots(model_complex)
+
+# The residuals vs. fitted plot shows a slight curvature,
+# but no substantial systematic deviation from linearity.
+
+# The component-plus-residual plots indicate approximately
+# linear relationships for the continuous predictors,
+# with minor deviations for age and mindfulness.
+
+# Overall, the linearity assumption appears to be adequately
+# met, and no model modifications are considered necessary
+# at this stage.
 ```
 
 Check the homoscedasticty assumption (homogeneity of variance).
 
 ```{r}
+# Examine homoscedasticity visually
+plot(model_complex, which = 3)
 
+# Perform the Breusch-Pagan test
+lmtest::bptest(model_complex)
+
+# The Scale-Location plot shows a relatively horizontal
+# trend line, with a slight decrease at higher fitted values.
+
+# The Breusch-Pagan test was not statistically significant
+# (BP = 6.763, df = 7, p = 0.454).
+
+# Overall, the homoscedasticity assumption appears
+# to be adequately met.
 ```
 
 Check the multicollinearity assumption.
@@ -126,7 +300,26 @@ https://statisticalhorizons.com/multicollinearity
 http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity-in-regression-analysis
 
 ```{r}
+# Examine multicollinearity using variance inflation factors
+car::vif(model_complex)
 
+# Examine correlations between continuous predictors
+pain_data_clean %>%
+  select(
+    age, STAI_trait, pain_cat, mindfulness,
+    cortisol_serum, cortisol_saliva
+  ) %>%
+  cor() %>%
+  round(3)
+
+# Both cortisol measures exceeded the VIF threshold of 5
+# (serum = 6.020, saliva = 6.595).
+
+# Furthermore, serum and salivary cortisol showed a very
+# strong positive correlation (r = 0.908).
+
+# These findings indicate substantial multicollinearity
+# between the two cortisol measures.
 ```
 
 ### Making decision based on model diagnostics
@@ -134,13 +327,61 @@ http://blog.minitab.com/blog/understanding-statistics/handling-multicollinearity
 If based on the assumption tests you decide to drop a predictor variable you should do that here. Create your updated model.
 
 ```{r}
+# Salivary cortisol was removed to reduce multicollinearity.
+# Serum cortisol was retained because the research description
+# indicates that it is a more reliable measure of stress.
 
+# Fit the updated complex regression model
+model_complex_updated <- lm(
+  pain ~ age + sex + STAI_trait + pain_cat +
+    mindfulness + cortisol_serum,
+  data = pain_data_clean
+)
+
+summary(model_complex_updated)
 ```
 
 #### Checking outliers of the updated model
 
 ```{r}
+# Calculate Cook's distance for the updated model
+cook_values_updated <- cooks.distance(model_complex_updated)
 
+# Determine the threshold
+cook_threshold_updated <- 4 / nobs(model_complex_updated)
+
+cook_threshold_updated
+
+# Visualize Cook's distances
+plot(model_complex_updated, which = 4)
+abline(h = cook_threshold_updated, col = "red", lty = 2)
+
+# Identify and investigate potentially influential observations
+pain_data_clean %>%
+  mutate(
+    predicted_pain = fitted(model_complex_updated),
+    std_residual = rstandard(model_complex_updated),
+    leverage = hatvalues(model_complex_updated),
+    cook_distance = cook_values_updated
+  ) %>%
+  filter(cook_distance > cook_threshold_updated) %>%
+  arrange(desc(cook_distance)) %>%
+  select(
+    ID, pain, predicted_pain,
+    std_residual, leverage, cook_distance
+  )
+
+# Nine observations exceeded the Cook's distance
+# threshold of 4/n, compared to twelve in the initial model.
+
+# The maximum Cook's distance was 0.0713, and none of
+# the flagged observations had an absolute standardized
+# residual greater than 3.
+
+# Three of the flagged observations exceeded the leverage
+# threshold of 2p/n, but only slightly.
+
+# No observations were excluded based on these diagnostics.
 ```
 
 #### Checking assumptions of the updated model
@@ -148,25 +389,88 @@ If based on the assumption tests you decide to drop a predictor variable you sho
 Normality assumption
 
 ```{r}
+# Examine the distribution of standardized residuals
+hist(
+  rstandard(model_complex_updated),
+  breaks = 15,
+  main = "Distribution of standardized residuals",
+  xlab = "Standardized residuals"
+)
 
+# Examine the normal Q-Q plot
+plot(model_complex_updated, which = 2)
+
+# Perform the Shapiro-Wilk normality test
+shapiro.test(residuals(model_complex_updated))
+
+# The histogram shows an approximately symmetric,
+# bell-shaped distribution of standardized residuals.
+
+# The Q-Q plot indicates good agreement with the theoretical
+# normal quantiles, with minor deviations in the tails.
+
+# The Shapiro-Wilk test was not statistically significant
+# (W = 0.993, p = 0.612).
+
+# The normality assumption remains adequately met
+# after removing salivary cortisol.
 ```
 
 Linearity assumption
 
 ```{r}
+# Reassess overall linearity
+plot(model_complex_updated, which = 1)
 
+# Reassess linearity for individual predictors
+car::crPlots(model_complex_updated)
+
+# The residuals vs. fitted plot shows minor curvature,
+# but no substantial departure from linearity.
+
+# The component-plus-residual plots indicate approximately
+# linear relationships, with minor deviations for age,
+# trait anxiety, and mindfulness.
+
+# The linearity assumption remains adequately met
+# after removing salivary cortisol.
 ```
 
 Homoscedasticty assumption (homogeneity of variance)
 
 ```{r}
+# Reset the plotting layout
+par(mfrow = c(1, 1))
 
+# Reassess homoscedasticity visually
+plot(model_complex_updated, which = 3)
+
+# Perform the Breusch-Pagan test
+lmtest::bptest(model_complex_updated)
+
+# The Scale-Location plot shows an approximately
+# horizontal trend line.
+
+# The Breusch-Pagan test was not statistically significant
+# (BP = 7.065, df = 6, p = 0.315).
+
+# The homoscedasticity assumption remains adequately met.
 ```
 
 Multicollinearity assumption
 
 ```{r}
+# Reassess multicollinearity after removing salivary cortisol
+car::vif(model_complex_updated)
 
+# After removing salivary cortisol, all VIF values
+# were below the conservative threshold of 3.
+
+# The VIF of serum cortisol decreased from 6.020 to 1.533,
+# indicating that the problematic multicollinearity
+# has been resolved.
+
+# No further predictor removal is considered necessary.
 ```
 
 ## Model comparison
@@ -174,18 +478,126 @@ Multicollinearity assumption
 Create the simple model and get the results of the model that needs to be reported based on the What to report section.
 
 ```{r}
+# Fit the simple linear regression model
+model_simple <- lm(
+  pain ~ age + sex,
+  data = pain_data_clean
+)
 
+# Examine model results
+summary(model_simple)
+
+# Calculate standardized regression coefficients
+beta_simple <- c(
+  NA,
+  coef(model_simple)["age"] *
+    sd(pain_data_clean$age) / sd(pain_data_clean$pain),
+  coef(model_simple)["sexmale"] *
+    sd(as.numeric(pain_data_clean$sex == "male")) /
+    sd(pain_data_clean$pain)
+)
+
+# Create a regression coefficient table
+broom::tidy(model_simple, conf.int = TRUE) %>%
+  mutate(Beta = beta_simple) %>%
+  select(
+    Predictor = term,
+    B = estimate,
+    CI_lower = conf.low,
+    CI_upper = conf.high,
+    Beta,
+    p = p.value
+  ) %>%
+  mutate(p = format.pval(p, digits = 3, eps = 0.001)) %>%
+  knitr::kable(digits = 3)
 ```
 
 Create the more complex model based on the results of the model diagnostics. Also, get the results that needs to be reported based on the What to report section.
 
 ```{r}
+# Fit the final complex linear regression model
+model_complex_updated <- lm(
+  pain ~ age + sex + STAI_trait + pain_cat +
+    mindfulness + cortisol_serum,
+  data = pain_data_clean
+)
 
+# Examine model results
+summary(model_complex_updated)
+
+# Calculate standardized regression coefficients
+beta_complex <- c(
+  NA,
+  coef(model_complex_updated)["age"] *
+    sd(pain_data_clean$age) / sd(pain_data_clean$pain),
+  coef(model_complex_updated)["sexmale"] *
+    sd(as.numeric(pain_data_clean$sex == "male")) /
+    sd(pain_data_clean$pain),
+  coef(model_complex_updated)["STAI_trait"] *
+    sd(pain_data_clean$STAI_trait) / sd(pain_data_clean$pain),
+  coef(model_complex_updated)["pain_cat"] *
+    sd(pain_data_clean$pain_cat) / sd(pain_data_clean$pain),
+  coef(model_complex_updated)["mindfulness"] *
+    sd(pain_data_clean$mindfulness) / sd(pain_data_clean$pain),
+  coef(model_complex_updated)["cortisol_serum"] *
+    sd(pain_data_clean$cortisol_serum) / sd(pain_data_clean$pain)
+)
+
+# Create a regression coefficient table
+broom::tidy(model_complex_updated, conf.int = TRUE) %>%
+  mutate(Beta = beta_complex) %>%
+  select(
+    Predictor = term,
+    B = estimate,
+    CI_lower = conf.low,
+    CI_upper = conf.high,
+    Beta,
+    p = p.value
+  ) %>%
+  mutate(p = format.pval(p, digits = 3, eps = 0.001)) %>%
+  knitr::kable(digits = 3)
 ```
+
+The regression equation of the final complex model is:
+
+$$
+Y = 1.945 - 0.034 \times Age + 0.316 \times Sex
+- 0.013 \times STAI + 0.083 \times PainCat
+- 0.136 \times Mindfulness + 0.543 \times Cortisol
+$$
+
+Y represents predicted postoperative pain.
+Sex was dummy-coded (female = 0, male = 1).
+Cortisol refers to serum cortisol.
 
 Compare the two models.
 
 ```{r}
+# Compare explained variance
+r2_simple <- summary(model_simple)$r.squared
+r2_complex <- summary(model_complex_updated)$r.squared
 
+delta_r2 <- r2_complex - r2_simple
+
+r2_simple
+r2_complex
+delta_r2
+
+# Compare Akaike information criterion
+AIC(model_simple, model_complex_updated)
+
+# Compare nested models using an F-test
+anova(model_simple, model_complex_updated, test = "F")
 ```
 
+## Discussion
+
+The simple model, including age and sex as predictors, explained 8.04% of the variance in postoperative pain (adjusted R² = 0.069). The model was statistically significant, F(2, 155) = 6.777, p = 0.002.
+
+Following the model diagnostics, salivary cortisol was excluded due to substantial multicollinearity with serum cortisol. The final complex model explained 33.81% of the variance in postoperative pain (adjusted R² = 0.312) and was statistically significant, F(6, 151) = 12.85, p < 0.001.
+
+The inclusion of psychological and hormonal predictors substantially increased the explained variance (ΔR² = 0.258). The model comparison indicated a statistically significant improvement in model fit, F(4, 151) = 14.695, p < 0.001. Furthermore, the AIC decreased from 572.477 to 528.530, supporting the preference for the complex model.
+
+In the final complex model, pain catastrophizing and serum cortisol were significant positive predictors of postoperative pain. Interestingly, age was a significant negative predictor in the simple model but was no longer statistically significant after including the psychological and hormonal predictors.
+
+Overall, the findings suggest that psychological and hormonal measures provide substantial additional information about postoperative pain beyond some basic demographic characteristics alone. Of course, based on the present analysis, causality cannot be established between the predictors and the outcome variable.

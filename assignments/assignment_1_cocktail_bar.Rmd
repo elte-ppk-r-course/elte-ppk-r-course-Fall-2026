@@ -1,6 +1,6 @@
 ---
 title: "Assignment 1: The cocktail bar (data transformation and manipulation)"
-author: "Tamas Nagy"
+author: "Andras Hoffer"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -32,7 +32,14 @@ Note: There are several different ways to solve these tasks, feel free to come u
 Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You can also find the codebook there.
 
 ```{r}
+# Import the cocktail dataset from GitHub
+cocktails <- 
+  read_tsv("https://raw.githubusercontent.com/nthun/cocktail-balance/refs/heads/master/cocktail_data.tsv")
 
+# Inspect the imported dataset (just checking)
+cocktails
+glimpse(cocktails)
+dim(cocktails)
 ```
 
 ## 2. Transform the data table and clean the ingredient variable!
@@ -40,7 +47,100 @@ Read the cocktail dataset from: <https://github.com/nthun/cocktail-balance> You 
 The ingredients are currently in a single cell for each cocktail. It would be better to put them in separate rows. Also, the variable should be cleaned of all quantities (e.g. 1/2 oz, 2 dashes, etc.), and the indicator of alcohol content (e.g. 47.3% abv). You will need to use this cleaned table in later tasks.
 
 ```{r}
+# Separate ingredients into individual rows using
+# the separator identified during initial data inspection.
 
+cocktails_clean <- cocktails %>%
+  separate_rows(ingredients, sep = "<br/>")
+
+cocktails_clean
+
+dim(cocktails)
+dim(cocktails_clean)
+
+# Visual inspection revealed additional separator variants
+# Separating the remaining ingredients
+cocktails_clean <- cocktails_clean %>%
+  separate_rows(ingredients, sep = "<br>|<b4/>")
+
+# Check the dimensions after the correction
+dim(cocktails_clean)
+
+# Check for remaining HTML tags
+cocktails_clean %>%
+  filter(str_detect(ingredients, "<[^>]+>")) %>%
+  select(name, ingredients)
+
+# Remove quantities and measurement units
+cocktails_clean <- cocktails_clean %>%
+  mutate(
+    ingredients = str_remove(
+      ingredients,
+      "^\\s*[0-9./ ]+\\s+(oz|drops?|dash(es)?|bsp)\\s+"
+    )
+  )
+
+# Retain proof-based specifications because they may be
+# relevant when selecting ingredients for cocktail preparation (or so I decided:)
+cocktails_clean <- cocktails_clean %>%
+  mutate(
+    ingredients = str_remove(
+      ingredients,
+      "\\s*\\([0-9.]+% abv\\)"
+    )
+  )
+
+# Inspect the cleaned dataset
+glimpse(cocktails_clean)
+
+# Check for remaining quantities, ABV indicators
+cocktails_clean %>%
+  filter(
+    str_detect(ingredients, "^\\s*[0-9]") |
+    str_detect(ingredients, "% abv") |
+    ingredients != str_squish(ingredients)
+  ) %>%
+  select(name, ingredients)
+
+# Correct spelling and encoding errors
+# and standardize inconsistent ingredient names
+cocktails_clean <- cocktails_clean %>%
+  mutate(
+    ingredients = case_when(
+      ingredients == "Luxardo Marschino" ~ "Luxardo Maraschino",
+      ingredients == "saline" ~ "saline solution",
+      ingredients == "simple" ~ "simple syrup",
+      ingredients == "white cr\u008fme de cacao" ~ "white crème de cacao",
+      ingredients == "crem de violette" ~ "crème de violette",
+      ingredients == "sugard 80-proof rum" ~ "sugared 80-proof rum",
+      TRUE ~ ingredients
+    )
+  )
+
+# Check for missing or empty ingredient names
+cocktails_clean %>%
+  filter(is.na(ingredients) | ingredients == "")
+
+# Standardize capitalization of ingredient names
+cocktails_clean <- cocktails_clean %>%
+  mutate(ingredients = str_to_lower(ingredients))
+
+# Check for duplicate ingredients within individual cocktails
+cocktails_clean %>%
+  count(name, ingredients) %>%
+  filter(n > 1)
+
+# Inspection revealed a duplicate egg white entry in Clover Club.
+# Retain only unique cocktail-ingredient combinations.
+cocktails_clean <- cocktails_clean %>%
+  distinct(name, ingredients, .keep_all = TRUE)
+
+# Final inspection of the cleaned dataset
+dim(cocktails_clean)
+
+cocktails_clean %>%
+  count(name, ingredients) %>%
+  filter(n > 1)
 ```
 
 ## 3. All ingredients in alphabetical order
@@ -48,7 +148,19 @@ The ingredients are currently in a single cell for each cocktail. It would be be
 Before opening the bar, you need to find a reliable supplier that has all the ingredients. You need to send a list of all possible ingredients you will need. They don't need the quantities (i.e. how many of these are needed), just the names of the ingredients.
 
 ```{r}
+# Selecting and sorting all ingredients. It's a breeze after the cleaning...
 
+cocktails_clean %>%
+  select(ingredients) %>%
+  distinct() %>%
+
+# Exclude the combined alternative entry (in Carbonated Negroni) 
+# from the supplier list, as both ingredients are already listed separately. 
+
+  filter(ingredients != "clarified lime juice or champagne acid") %>%
+  arrange(ingredients) %>%
+  print(n = Inf)
+  
 ```
 
 ## 4. Number of unique ingredients
@@ -56,6 +168,13 @@ Before opening the bar, you need to find a reliable supplier that has all the in
 How many different ingredients you will need?
 
 ```{r}
+cocktails_clean %>%
+  select(ingredients) %>%
+  distinct() %>%
+  filter(ingredients != "clarified lime juice or champagne acid") %>%
+  nrow()
+
+#Therefore the number of unique ingredients is 58.
 
 ```
 
@@ -64,7 +183,20 @@ How many different ingredients you will need?
 What are the 10 most frequently used ingredients? If there are ties, you can list more than 10.
 
 ```{r}
+# Assign fractional weights to alternative ingredients (my professional decision)
+cocktails_clean %>%
+  mutate(
+    weight = if_else(
+      ingredients == "clarified lime juice or champagne acid",
+      0.5,
+      1
+    )
+  ) %>%
+  separate_rows(ingredients, sep = " or ") %>%
+  count(ingredients, wt = weight) %>%
+  slice_max(order_by = n, n = 10, with_ties = TRUE)
 
+# Fractional weighting did not affect the top 10 ranking... :(
 ```
 
 ## 6. Which cocktail(s) has/have the most ingredients?
@@ -72,7 +204,13 @@ What are the 10 most frequently used ingredients? If there are ties, you can lis
 Count the number of ingredients and filter all the cocktails that has that many.
 
 ```{r}
+# Counting the occurrence of names as they all have individual rows for ingredients
+cocktails_clean %>%
+  count(name) %>%
+  slice_max(order_by = n, n=1)
 
+# It actually seems like that there are 5 winners, all need (at least) 6 ingredients:
+# Blender Margarita, Carbonated Negroni, De La Louisiane, Pind Lady, Vieux Carre
 ```
 
 ## 7. How many ingredients appear in only one cocktail (rare ingredient)?
@@ -80,19 +218,40 @@ Count the number of ingredients and filter all the cocktails that has that many.
 Count all cocktails with only one ingredient, and
 
 ```{r}
+# Identify ingredients used in only one cocktail
+rare_ingredients <- cocktails_clean %>%
+  separate_rows(ingredients, sep = " or ") %>%
+  distinct(name, ingredients) %>%
+  count(ingredients) %>%
+  filter(n == 1)
 
+# Count the number of rare ingredients
+nrow(rare_ingredients)
+
+# There are 23 ingredients used in only one cocktail.
 ```
 
 ## 8. Which cocktail has an ingredient that is only used in one cocktail?
 
 ```{r}
-
+# Identify cocktails containing rare ingredients
+rare_cocktails <- cocktails_clean %>%
+  separate_rows(ingredients, sep = " or ") %>%
+  filter(ingredients %in% rare_ingredients$ingredients) %>%
+  distinct(name) %>%
+  arrange(name) %>%
+  print(n = Inf)
 ```
 
 ## 9. What are the cocktails without rare ingredients?
 
 ```{r}
-  
+ # Identify cocktails without rare ingredients
+cocktails_clean %>%
+  distinct(name) %>%
+  filter(!name %in% rare_cocktails$name) %>%
+  arrange(name) %>%
+  print(n = Inf)
 ```
 
 ## 10. Create a cheat sheet for the bartender!
@@ -108,7 +267,22 @@ tribble(~name, ~Lime, ~`White rum`, ~`Cane sugar`, ~`Coca-cola`, ~Mint, ~Soda,
 ```
 
 ```{r}
+# Create a bartender matrix showing ingredient presence
 
+bartender_matrix <- cocktails_clean %>%
+  select(name, ingredients) %>%
+  separate_rows(ingredients, sep = " or ") %>%
+  distinct() %>%
+  mutate(present = "X") %>%
+  pivot_wider(
+    names_from = ingredients,
+    values_from = present,
+    values_fill = "",
+    names_sort = TRUE
+  ) %>%
+  arrange(name)
+
+knitr::kable(bartender_matrix)
 ```
 
 

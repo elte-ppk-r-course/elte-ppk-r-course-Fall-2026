@@ -1,6 +1,6 @@
 ---
 title: "Assignment 5: Mixed models"
-author: "Marton Kovacs / Zoltan Kekecs"
+author: "Andras Hoffer"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -9,6 +9,7 @@ editor_options:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
+library(lme4)
 ```
 
 # Introduction
@@ -58,6 +59,13 @@ Compare the model coefficients and the confidence intervals observed in this ass
 Read the datasets used in this assignment. Pay attention to the extensions of the datafiles.
 
 ```{r}
+library(haven)
+
+data_dir <- if (dir.exists("data")) "data" else "../data"
+
+pain_data_A <- read_sav(file.path(data_dir, "assignment_4_dataset_A.sav"))
+
+pain_data_B <- read_sav(file.path(data_dir, "assignment_4_dataset_B.sav"))
 
 ```
 
@@ -66,7 +74,72 @@ Read the datasets used in this assignment. Pay attention to the extensions of th
 Run an exploratory data analysis (EDA) to investigate the dataset.
 
 ```{r}
+# Exploratory data analysis of dataset A
+dim(pain_data_A)
+glimpse(pain_data_A)
+summary(pain_data_A)
 
+# Exploratory data analysis of dataset B
+dim(pain_data_B)
+glimpse(pain_data_B)
+summary(pain_data_B)
+
+# Check for missing values
+colSums(is.na(pain_data_A))
+colSums(is.na(pain_data_B))
+
+# Examine the categories of sex
+pain_data_A %>% count(sex)
+pain_data_B %>% count(sex)
+
+# Check for duplicate participant IDs
+pain_data_A %>% count(ID) %>% filter(n > 1)
+pain_data_B %>% count(ID) %>% filter(n > 1)
+
+# Count participants per hospital
+pain_data_A %>% count(hospital)
+pain_data_B %>% count(hospital)
+
+# Count the number of hospitals
+n_distinct(pain_data_A$hospital)
+n_distinct(pain_data_B$hospital)
+
+# Check for overlapping hospitals between the datasets
+intersect(pain_data_A$hospital, pain_data_B$hospital)
+
+# Combine datasets for systematic validity checks
+combined_data <- bind_rows(
+  A = pain_data_A,
+  B = pain_data_B,
+  .id = "dataset"
+)
+
+# Count invalid or inconsistent values in each dataset
+combined_data %>%
+  group_by(dataset) %>%
+  summarize(
+    invalid_pain = sum(pain < 0 | pain > 10),
+    invalid_age = sum(age < 18),
+    invalid_STAI = sum(STAI_trait < 20 | STAI_trait > 80),
+    invalid_pain_cat = sum(pain_cat < 0 | pain_cat > 52),
+    invalid_mindfulness = sum(mindfulness < 1 | mindfulness > 6),
+    invalid_serum = sum(cortisol_serum < 0),
+    invalid_saliva = sum(cortisol_saliva < 0),
+    inconsistent_sex = sum(!sex %in% c("female", "male"))
+  )
+
+# Identify observations containing invalid or inconsistent values
+combined_data %>%
+  filter(
+    pain < 0 | pain > 10 |
+    age < 18 |
+    STAI_trait < 20 | STAI_trait > 80 |
+    pain_cat < 0 | pain_cat > 52 |
+    mindfulness < 1 | mindfulness > 6 |
+    cortisol_serum < 0 |
+    cortisol_saliva < 0 |
+    !sex %in% c("female", "male")
+  )
 ```
 
 ## Correct coding errors
@@ -74,6 +147,219 @@ Run an exploratory data analysis (EDA) to investigate the dataset.
 If you find values in the dataset during the EDA, that are not correct based on the provided descriptions of the variables of the dataset please correct them here.
 
 ```{r}
+# Data diagnostics revealed one inconsistent value
+# in dataset A: "Male" instead of "male".
+# No observations need to be excluded.
 
+# Correct the coding error and convert categorical
+# variables into factors
+
+pain_data_A_clean <- pain_data_A %>%
+  mutate(
+    sex = tolower(sex),
+    sex = factor(sex, levels = c("female", "male")),
+    hospital = factor(hospital)
+  )
+
+pain_data_B_clean <- pain_data_B %>%
+  mutate(
+    sex = factor(sex, levels = c("female", "male")),
+    hospital = factor(hospital)
+  )
+
+# Sex was converted into a factor with female as the
+# reference category, consistent with Assignment 3.
+
+# Hospital was converted into a factor because it represents
+# the grouping variable for the random intercept model.
+
+
+# Verify the corrections
+pain_data_A_clean %>% count(sex)
+pain_data_B_clean %>% count(sex)
+
+dim(pain_data_A_clean)
+dim(pain_data_B_clean)
+
+colSums(is.na(pain_data_A_clean))
+colSums(is.na(pain_data_B_clean))
+
+# A negative household income value was also observed,
+# but no correction was made because this variable
+# is not included in the analysis.
 ```
+
+## Fit a random intercept model
+
+```{r}
+# Fit a random intercept model on dataset A
+model_mixed <- lmer(
+  pain ~ age + sex + STAI_trait + pain_cat +
+    mindfulness + cortisol_serum + (1 | hospital),
+  data = pain_data_A_clean
+)
+
+summary(model_mixed)
+```
+
+## Report fixed effects and confidence intervals
+
+```{r}
+# Extract fixed effect coefficients
+fixef(model_mixed)
+
+# Calculate 95% confidence intervals
+ci_mixed <- confint(
+  model_mixed,
+  parm = "beta_",
+  level = 0.95,
+  method = "Wald"
+)
+
+ci_mixed
+
+# Create a table of fixed effects
+fixed_effects_table <- data.frame(
+  Predictor = names(fixef(model_mixed)),
+  B = unname(fixef(model_mixed)),
+  CI_lower = ci_mixed[, 1],
+  CI_upper = ci_mixed[, 2]
+)
+
+knitr::kable(fixed_effects_table, digits = 3, row.names = FALSE)
+```
+
+## Variance components
+
+```{r}
+# Extract random effect and residual variance
+variance_components <- as.data.frame(VarCorr(model_mixed))
+
+variance_components
+
+# Calculate predictions based on fixed effects only
+fixed_predictions <- predict(model_mixed, re.form = NA)
+
+# Calculate the variance of fixed effect predictions
+variance_fixed <- var(fixed_predictions)
+
+variance_fixed
+```
+
+## Marginal and conditional R-squared
+
+```{r}
+# Extract variance components
+variance_random <- variance_components$vcov[
+  variance_components$grp == "hospital"
+]
+
+variance_residual <- variance_components$vcov[
+  variance_components$grp == "Residual"
+]
+
+# Calculate total variance
+variance_total <- variance_fixed +
+  variance_random + variance_residual
+
+variance_total
+
+# Calculate marginal and conditional R-squared
+r2_marginal <- variance_fixed / variance_total
+
+r2_conditional <- (variance_fixed +
+  variance_random) / variance_total
+
+r2_marginal
+r2_conditional
+
+# Create a summary table
+variance_table <- data.frame(
+  Measure = c(
+    "Fixed effects variance",
+    "Random intercept variance",
+    "Residual variance",
+    "Total variance",
+    "Marginal R-squared",
+    "Conditional R-squared"
+  ),
+  Value = c(
+    variance_fixed,
+    variance_random,
+    variance_residual,
+    variance_total,
+    r2_marginal,
+    r2_conditional
+  )
+)
+
+knitr::kable(variance_table, digits = 3)
+```
+
+## Predicting pain in dataset B
+
+```{r}
+# Predict pain in dataset B using the fitted model
+predictions_B <- predict(
+  model_mixed,
+  newdata = pain_data_B_clean,
+  re.form = NA
+)
+
+head(predictions_B)
+
+# Compare observed and predicted pain scores
+prediction_results_B <- pain_data_B_clean %>%
+  mutate(
+    predicted_pain = predictions_B,
+    residual = pain - predicted_pain
+  )
+
+prediction_results_B %>%
+  select(ID, hospital, pain, predicted_pain, residual) %>%
+  head(10)
+```
+
+## Calculate R-squared in dataset B
+
+```{r}
+# Calculate residual sum of squares
+RSS_B <- sum(prediction_results_B$residual^2)
+
+RSS_B
+
+# Calculate total sum of squares
+TSS_B <- sum((pain_data_B_clean$pain -
+                mean(pain_data_B_clean$pain))^2)
+
+TSS_B
+
+# Calculate out-of-sample R-squared
+r2_B <- 1 - (RSS_B / TSS_B)
+
+r2_B
+
+# Compare R-squared values across datasets
+r2_comparison <- data.frame(
+  Dataset = c("A", "A", "B"),
+  Measure = c(
+    "Marginal R-squared",
+    "Conditional R-squared",
+    "Out-of-sample R-squared"
+  ),
+  R_squared = c(r2_marginal, r2_conditional, r2_B)
+)
+
+knitr::kable(r2_comparison, digits = 3)
+```
+
+## Discussion
+
+The marginal and conditional R-squared values were 0.317 and 0.436, respectively. Thus, the fixed effects explained approximately 32% of the variance in postoperative pain, while taking into account the random intercept of hospitals increased this proportion to approximately 44%.
+
+Interestingly, the R-squared obtained on dataset B (0.350) was slightly higher than the marginal R-squared obtained on dataset A. Considering that the model was not re-trained on dataset B and that the patients were recruited from different hospitals, this suggests relatively good generalizability of the model within the simulated data. The R-squared obtained on dataset B was lower than the conditional R-squared obtained on dataset A, which may partly be explained by the fact that hospital-specific random intercepts were not available for the new hospitals. However, the R-squared values obtained on datasets A and B were calculated differently, which should be taken into account when interpreting these differences.
+
+When comparing the regression coefficients with those obtained in Assignment 3, serum cortisol remained a significant positive predictor of postoperative pain. Age and mindfulness became significant negative predictors, whereas pain catastrophizing was no longer statistically significant. The regression coefficients for sex and serum cortisol were relatively similar between the two studies. Larger differences were observed for mindfulness and pain catastrophizing. Nevertheless, the corresponding confidence intervals overlapped for all predictors. Statistical significance in the mixed model was assessed based on whether the 95% Wald confidence intervals excluded zero.
+
+Although the statistical significance of some predictors differed between the two studies, this does not necessarily mean that their regression coefficients differed significantly. No formal statistical test was performed to assess these differences. It is also difficult to determine whether these differences are related to the inclusion of the random intercept or simply to the differences between the two samples.
 

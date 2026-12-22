@@ -1,6 +1,6 @@
 ---
 title: 'Assignment 2: Data visualization'
-author: "Tamas Nagy"
+author: "Andras Hoffer"
 output: html_document
 editor_options: 
   chunk_output_type: console
@@ -20,6 +20,11 @@ You will have to create 3 plots based on the datasets and instructions detailed 
 knitr::opts_chunk$set(echo = FALSE)
 library(tidyverse)
 library(tidytuesdayR)
+
+# Load the dataset
+climbing_data <- tt_load("2020-09-22")
+expeditions <- climbing_data$expeditions
+
 ```
 
 ## Task 1: Climbing expeditions
@@ -31,6 +36,31 @@ The 2020-09-22 TidyTueday datasets are about climbing expeditions. From the thre
 -   The bar colors use the viridis palette and light theme.
 
 ```{r}
+
+#Identifying the 15 most frequent peaks:
+expeditions_top15 <- expeditions %>%
+  mutate(peak_name = fct_lump(peak_name, n = 15)) %>%
+
+#There was an unknown peak, filtering it out alongside with "Other"
+  filter(peak_name != "Other" & !is.na(peak_name)) %>%
+
+#Counting expeditions/peaks
+  add_count(peak_name)
+
+```
+
+```{r}
+# Plotting the 15 most popular peaks by expedition count,
+# ordered by frequency and grouped by season
+ggplot(expeditions_top15, aes(y = fct_reorder(peak_name, n), fill = season)) + 
+  geom_bar() +
+  scale_fill_viridis_d() +
+  labs(
+  title = "The 15 most popular peaks stacked by season of expedition",
+  x = "Number of expeditions",
+  y = NULL) +
+  theme_light() +
+  theme(legend.position = "bottom")
 
 ```
 
@@ -44,9 +74,39 @@ Notes:
 -   To make the x axis breaks pretty, use `scales::pretty_breaks()`, to make the y axis labels comma formatted, use `scales::comma_format()`.
 -   The line size is 1.2, the colors are from the brewer "Dark2" palette. The theme is set to minimal.
 
+```{r, include=FALSE}
+# Load the dataset
+phd_data <- tt_load("2019-02-19")
+phd_by_field <- phd_data$phd_by_field
+```
+
 ```{r}
+# Aggregate PhD counts by broad field and year (while 
+#paying attention to na values)
+phd_summary <- phd_by_field %>%
+  group_by(year, broad_field) %>%
+  summarize(total_phds = sum(n_phds, na.rm = TRUE),
+            .groups = "drop")
+```
+
+```{r}
+# Plot PhD counts over time by broad field
+ggplot(phd_summary, aes(x = year, y = total_phds,
+                        color = broad_field)) +
+  geom_line(linewidth = 1.2) +
+  scale_x_continuous(breaks = scales::pretty_breaks()) +
+  scale_y_continuous(labels = scales::comma_format()) +
+  scale_color_brewer(palette = "Dark2") +
+  theme_minimal() +
+  labs(
+  title = "Number of awarded Ph.D.-s in the US by year",
+  x = NULL,
+  y = NULL,
+  color = "Broad field"
+)
 
 ```
+
 
 ## Task 3: Commute in the US
 
@@ -58,6 +118,46 @@ Notes:
 -   Both axis scales are log transformed and the labels comma formatted, using `scales::comma_format()`
 -   The point size is 2, . The theme is set to light.
 
-```{r}
-
+```{r, include=FALSE}
+# Load the dataset
+commute_data <- tt_load("2019-11-05")
+commute <- commute_data$commute
 ```
+
+```{r}
+# Aggregate commuter counts by state and transport mode
+commute_summary <- commute %>%
+  group_by(state, state_abb, state_region, mode) %>%
+  summarize(total = sum(n), .groups = "drop")
+
+# Reshape the data for the scatter plot
+commute_wide <- commute_summary %>%
+  pivot_wider(
+    names_from = mode,
+    values_from = total
+  ) %>%
+  filter(!is.na(Bike) & !is.na(Walk))
+```
+
+```{r}
+# Plot walking and biking commuters by state
+ggplot(commute_wide, aes(x = Walk, y = Bike)) +
+  geom_point(aes(color = state_region), size = 2) +
+  geom_text(
+    aes(label = state_abb),
+    size = 4,
+    check_overlap = TRUE,
+    na.rm = TRUE
+  ) +
+  scale_x_log10(labels = scales::comma_format()) +
+  scale_y_log10(labels = scales::comma_format()) +
+  labs(
+    title = "Number of people walking vs. biking to work in each USA state",
+    x = "Number of ppl walking to work (log N)",
+    y = "Number of ppl biking to work (log N)",
+    color = "State region"
+  ) +
+  theme_light()
+```
+
+
